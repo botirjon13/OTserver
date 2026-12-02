@@ -1706,6 +1706,7 @@ namespace SantexnikaSRM.Forms
             page.Location = Point.Empty;
 
             _activePage = page;
+            _body.Padding = page is SaleForm ? Padding.Empty : new Padding(28, 22, 28, 8);
             _body.AutoScroll = false;
             _homeContentPanel.Visible = false;
             _lblFooter.Visible = false;
@@ -1743,6 +1744,7 @@ namespace SantexnikaSRM.Forms
             _pageHost.AutoScrollMinSize = Size.Empty;
             _lblFooter.Visible = true;
             _homeContentPanel.Visible = true;
+            _body.Padding = new Padding(28, 22, 28, 8);
             _body.AutoScroll = true;
             UpdateBodyScrollArea();
             _body.PerformLayout();
@@ -1879,6 +1881,15 @@ namespace SantexnikaSRM.Forms
 
             _activePage.Size = new Size(width, height);
             _pageHost.AutoScrollMinSize = _activePage.Size;
+
+            Size availableSize = _pageHost.ClientSize;
+            if (availableSize != hostSize)
+            {
+                width = Math.Max(availableSize.Width, Math.Max(_activePagePreferredSize.Width, minimumSize.Width));
+                height = Math.Max(availableSize.Height, Math.Max(_activePagePreferredSize.Height, minimumSize.Height));
+                _activePage.Size = new Size(width, height);
+                _pageHost.AutoScrollMinSize = _activePage.Size;
+            }
         }
 
         private TileUi CreateTile(TileDefinition def)
@@ -2494,6 +2505,7 @@ namespace SantexnikaSRM.Forms
                 _hasUpdateCheckIssue = false;
                 _pendingUpdate = null;
                 _lblHeaderUpdate.Visible = false;
+                _navigationToolTip.SetToolTip(_picHeaderBell, "Ogohlantirishlar");
                 LayoutHeaderCenterText();
 
                 if (!_activationService.TryGetValidLocalActivation(out LocalActivationRecord? activation, out _)
@@ -2535,11 +2547,10 @@ namespace SantexnikaSRM.Forms
         {
             _lastUpdateCheckError = message;
             _hasUpdateCheckIssue = true;
-            _lblHeaderUpdate.Text = "Yangilanish tekshirilmadi";
-            _lblHeaderUpdate.AccessibleName = _lblHeaderUpdate.Text;
-            _navigationToolTip.SetToolTip(_lblHeaderUpdate, "Batafsil ma'lumot uchun bosing");
-            _lblHeaderUpdate.Visible = true;
-            UpdateHeaderUpdateBadgeStyle();
+            _lblHeaderUpdate.Visible = false;
+            _navigationToolTip.SetToolTip(
+                _picHeaderBell,
+                "Yangilanishni tekshirib bo'lmadi. Tafsilot uchun ogohlantirishlarni oching.");
             LayoutHeaderCenterText();
         }
 
@@ -2768,17 +2779,6 @@ namespace SantexnikaSRM.Forms
         {
             bool isLight = UiTheme.CurrentMode == UiTheme.ThemeMode.Light;
             bool mandatory = _pendingUpdate?.Mandatory == true;
-            if (_hasUpdateCheckIssue)
-            {
-                _lblHeaderUpdate.BackColor = isLight
-                    ? Color.FromArgb(255, 244, 224)
-                    : Color.FromArgb(75, 58, 33);
-                _lblHeaderUpdate.ForeColor = isLight
-                    ? Color.FromArgb(145, 88, 14)
-                    : Color.FromArgb(255, 202, 120);
-                return;
-            }
-
             _lblHeaderUpdate.BackColor = mandatory
                 ? (isLight ? Color.FromArgb(253, 235, 235) : Color.FromArgb(74, 37, 39))
                 : (isLight ? Color.FromArgb(231, 244, 238) : Color.FromArgb(28, 57, 48));
@@ -2817,7 +2817,7 @@ namespace SantexnikaSRM.Forms
         private void HeaderAlerts_Click(object? sender, EventArgs e)
         {
             string alertText = _lblHeaderAlerts.Text ?? string.Empty;
-            if (alertText.StartsWith("OK:", StringComparison.OrdinalIgnoreCase))
+            if (alertText.StartsWith("OK:", StringComparison.OrdinalIgnoreCase) && !_hasUpdateCheckIssue)
             {
                 return;
             }
@@ -2826,10 +2826,10 @@ namespace SantexnikaSRM.Forms
             bool hasLowStock = HasLowStockWarning(alertText);
             bool hasRate = HasRateWarning(alertText);
 
-            ShowHeaderAlertsPicker(hasOverdue, hasLowStock, hasRate);
+            ShowHeaderAlertsPicker(hasOverdue, hasLowStock, hasRate, _hasUpdateCheckIssue);
         }
 
-        private void ShowHeaderAlertsPicker(bool hasOverdue, bool hasLowStock, bool hasRate)
+        private void ShowHeaderAlertsPicker(bool hasOverdue, bool hasLowStock, bool hasRate, bool hasUpdateCheckIssue)
         {
             var items = new List<(string Title, bool Enabled, Action OnClick)>();
 
@@ -2846,6 +2846,11 @@ namespace SantexnikaSRM.Forms
             if (hasRate)
             {
                 items.Add(("Kurs yangilanmadi", true, ShowRateUpdateDialog));
+            }
+
+            if (hasUpdateCheckIssue)
+            {
+                items.Add(("Yangilanish tekshirilmadi", true, ShowUpdateCheckError));
             }
 
             if (items.Count == 0)
@@ -2946,6 +2951,17 @@ namespace SantexnikaSRM.Forms
             dlg.Controls.Add(header);
             dlg.Controls.Add(list);
             dlg.ShowDialog(this);
+        }
+
+        private void ShowUpdateCheckError()
+        {
+            MessageBox.Show(
+                string.IsNullOrWhiteSpace(_lastUpdateCheckError)
+                    ? "Yangilanishni tekshirishda noma'lum xatolik yuz berdi."
+                    : $"Yangilanishni tekshirishda xatolik:\n{_lastUpdateCheckError}",
+                "Yangilanish holati",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
         }
 
         private static Button CreatePickerButton(string text, bool enabled)

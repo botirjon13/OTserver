@@ -44,10 +44,20 @@ namespace SantexnikaSRM.Forms
         private readonly Label _lblStatQty = new Label();
         private readonly Label _lblStatValue = new Label();
         private readonly Label _lblFooter = new Label();
+        private readonly Label _lblVisibleRange = new Label();
+        private readonly Label _lblNewProductTitle = new Label();
+        private readonly Label _lblImageSelection = new Label();
+        private readonly Label _lblName = new Label();
+        private readonly Label _lblCurrency = new Label();
+        private readonly Label _lblPriceUsd = new Label();
+        private readonly Label _lblQty = new Label();
+        private readonly Label _lblPriceUzs = new Label();
         private readonly Panel _rateBadge = new Panel();
         private readonly PictureBox _picNewProductImage = new PictureBox();
         private readonly Button _btnSelectImage = new Button();
         private readonly Button _btnClearImage = new Button();
+        private readonly Button _btnAddProduct = new Button();
+        private readonly ToolTip _gridActionToolTip = new ToolTip();
 
         private readonly Panel _cardProducts = new Panel();
         private readonly Panel _cardQty = new Panel();
@@ -64,6 +74,8 @@ namespace SantexnikaSRM.Forms
         private string _pendingNewProductImagePath = string.Empty;
         private const string EditColumnName = "EditAction";
         private const string RemoveColumnName = "RemoveAction";
+        private static readonly Color GridSelectionBackColor = Color.FromArgb(223, 229, 255);
+        private static Image? _gridProductImagePlaceholder;
         private string _sortColumn = "MahsulotNomi";
         private bool _sortAscending = true;
 
@@ -84,7 +96,7 @@ namespace SantexnikaSRM.Forms
         private void InitializeComponent()
         {
             Text = "Omborxonadagi Tovarlar";
-            Size = new Size(1080, 700);
+            Size = new Size(900, 640);
             MinimumSize = new Size(900, 620);
             StartPosition = FormStartPosition.CenterParent;
             BackColor = SantexnikaSRM.Utils.UiTheme.Background;
@@ -94,23 +106,25 @@ namespace SantexnikaSRM.Forms
             Panel topArea = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 320,
-                Padding = new Padding(18, 8, 18, 8)
+                Height = 344,
+                Padding = new Padding(18, 8, 18, 8),
+                BackColor = UiTheme.Background
             };
 
             Panel header = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 56
+                Height = 58,
+                BackColor = UiTheme.Background
             };
 
             Label lblTitle = new Label
             {
-                Text = "Omborxonadagi Tovarlar",
+                Text = "Omborxonadagi tovarlar",
                 AutoSize = true,
                 Left = 0,
-                Top = 2,
-                Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift SemiBold"), 20, FontStyle.Bold),
+                Top = 0,
+                Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI"), 20, FontStyle.Bold),
                 ForeColor = SantexnikaSRM.Utils.UiTheme.Text
             };
 
@@ -119,12 +133,12 @@ namespace SantexnikaSRM.Forms
                 Text = "Mahsulotlar ro'yxati va inventarizatsiya",
                 AutoSize = true,
                 Left = 2,
-                Top = 34,
-                Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift"), 10, FontStyle.Regular),
+                Top = 36,
+                Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI"), 9.5f, FontStyle.Regular),
                 ForeColor = SantexnikaSRM.Utils.UiTheme.Muted
             };
 
-            _rateBadge.Width = 240;
+            _rateBadge.Width = 224;
             _rateBadge.Height = 36;
             _rateBadge.Top = 8;
             _rateBadge.Anchor = AnchorStyles.Top | AnchorStyles.Right;
@@ -135,14 +149,22 @@ namespace SantexnikaSRM.Forms
                 using SolidBrush brush = new SolidBrush(UiTheme.Card);
                 using Pen border = new Pen(UiTheme.Border, 1f);
                 using GraphicsPath path = RoundedRect(bounds, 8);
+                using Font rateIconFont = new Font(UiTheme.ResolveFontFamily("Segoe UI Semibold"), 13, FontStyle.Bold);
                 e.Graphics.FillPath(brush, path);
                 e.Graphics.DrawPath(border, path);
+                TextRenderer.DrawText(
+                    e.Graphics,
+                    "$",
+                    rateIconFont,
+                    new Rectangle(12, 0, 20, _rateBadge.Height),
+                    UiTheme.Muted,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             };
 
             _lblRate.AutoSize = true;
-            _lblRate.Left = 10;
+            _lblRate.Left = 40;
             _lblRate.Top = 9;
-            _lblRate.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift SemiBold"), 10, FontStyle.Bold);
+            _lblRate.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI"), 9.5f, FontStyle.Regular);
             _lblRate.ForeColor = UiTheme.Text;
             _lblRate.BackColor = Color.Transparent;
             _rateBadge.Controls.Add(_lblRate);
@@ -154,13 +176,14 @@ namespace SantexnikaSRM.Forms
             Panel stats = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 72,
-                Top = 56
+                Height = 90,
+                Top = 58,
+                BackColor = UiTheme.Background
             };
 
-            BuildStatCard(_cardProducts, "Jami Tovarlar", _lblStatProducts, Color.FromArgb(0, 104, 145));
-            BuildStatCard(_cardQty, "Jami Miqdor", _lblStatQty, Color.FromArgb(34, 58, 90));
-            BuildStatCard(_cardValue, "Umumiy Qiymat", _lblStatValue, Color.FromArgb(22, 128, 92));
+            BuildStatCard(_cardProducts, "Jami tovarlar", _lblStatProducts, Color.FromArgb(93, 95, 239), "products");
+            BuildStatCard(_cardQty, "Jami miqdor", _lblStatQty, Color.FromArgb(29, 43, 66), "quantity");
+            BuildStatCard(_cardValue, "Umumiy qiymat", _lblStatValue, Color.FromArgb(25, 137, 101), "value");
 
             _statCards.Add(_cardProducts);
             _statCards.Add(_cardQty);
@@ -173,34 +196,77 @@ namespace SantexnikaSRM.Forms
             Panel inputs = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 112,
-                Padding = new Padding(0, 8, 0, 0)
+                Height = 120,
+                Padding = new Padding(14, 10, 14, 10),
+                BackColor = UiTheme.Card
+            };
+            inputs.Paint += (_, e) =>
+            {
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                Rectangle bounds = new Rectangle(0, 0, Math.Max(1, inputs.Width - 1), Math.Max(1, inputs.Height - 1));
+                using GraphicsPath path = RoundedRect(bounds, 8);
+                using Pen border = new Pen(UiTheme.Border, 1f);
+                e.Graphics.DrawPath(border, path);
+            };
+            inputs.Resize += (_, __) =>
+            {
+                inputs.Region = new Region(RoundedRect(new Rectangle(0, 0, Math.Max(1, inputs.Width), Math.Max(1, inputs.Height)), 8));
             };
 
-            PrepareInputContainer(_nameBox, _txtName, "Nomi");
+            PrepareInputContainer(_nameBox, _txtName, "Nomini kiriting");
             PrepareInputContainer(_currencyBox, _cmbPriceCurrency);
-            PrepareInputContainer(_priceUsdBox, _txtPriceUsd, "Narx USD");
-            PrepareInputContainer(_qtyBox, _txtQty, "Soni");
-            PrepareInputContainer(_priceUzsBox, _txtPriceUzs, "Narx UZS");
+            PrepareInputContainer(_priceUsdBox, _txtPriceUsd, "0,00");
+            PrepareInputContainer(_qtyBox, _txtQty, "0");
+            PrepareInputContainer(_priceUzsBox, _txtPriceUzs, "0");
+            ConfigureProductFieldLabel(_lblNewProductTitle, "Yangi tovar qo'shish", 13, FontStyle.Bold);
+            ConfigureProductFieldLabel(_lblName, "Mahsulot nomi", 9.5f, FontStyle.Regular);
+            ConfigureProductFieldLabel(_lblCurrency, "Valyuta", 9.5f, FontStyle.Regular);
+            ConfigureProductFieldLabel(_lblPriceUsd, "Narx (USD)", 9.5f, FontStyle.Regular);
+            ConfigureProductFieldLabel(_lblQty, "Soni", 9.5f, FontStyle.Regular);
+            ConfigureProductFieldLabel(_lblPriceUzs, "Narx (UZS)", 9.5f, FontStyle.Regular);
+            _lblNewProductTitle.ForeColor = UiTheme.Text;
+            _lblImageSelection.Text = "Rasm tanlanmagan";
+            _lblImageSelection.AutoSize = false;
+            _lblImageSelection.AutoEllipsis = true;
+            _lblImageSelection.TextAlign = ContentAlignment.MiddleLeft;
+            _lblImageSelection.Font = new Font(UiTheme.ResolveFontFamily("Segoe UI"), 9, FontStyle.Regular);
+            _lblImageSelection.ForeColor = UiTheme.Muted;
+            _lblImageSelection.BackColor = Color.Transparent;
             _imageBox.BackColor = Color.Transparent;
 
             _cmbPriceCurrency.DropDownStyle = ComboBoxStyle.DropDownList;
             _cmbPriceCurrency.FlatStyle = FlatStyle.Flat;
             _cmbPriceCurrency.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift"), 11, FontStyle.Regular);
-            _cmbPriceCurrency.BackColor = Color.FromArgb(247, 250, 255);
-            _cmbPriceCurrency.ForeColor = Color.FromArgb(55, 74, 102);
+            _cmbPriceCurrency.BackColor = Color.White;
+            _cmbPriceCurrency.ForeColor = UiTheme.Text;
             _cmbPriceCurrency.Items.AddRange(new object[] { "USD", "UZS" });
             _cmbPriceCurrency.SelectedIndex = 0;
             _cmbPriceCurrency.Visible = false;
             _btnCurrencyToggle.FlatStyle = FlatStyle.Flat;
             _btnCurrencyToggle.FlatAppearance.BorderSize = 0;
-            _btnCurrencyToggle.FlatAppearance.MouseOverBackColor = Color.FromArgb(247, 250, 255);
-            _btnCurrencyToggle.FlatAppearance.MouseDownBackColor = Color.FromArgb(247, 250, 255);
+            _btnCurrencyToggle.FlatAppearance.MouseOverBackColor = Color.White;
+            _btnCurrencyToggle.FlatAppearance.MouseDownBackColor = Color.White;
             _btnCurrencyToggle.UseVisualStyleBackColor = false;
             _btnCurrencyToggle.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift SemiBold"), 10.5f, FontStyle.Bold);
             _btnCurrencyToggle.Cursor = Cursors.Hand;
-            _btnCurrencyToggle.Text = "USD";
-            _btnCurrencyToggle.TextAlign = ContentAlignment.MiddleCenter;
+            _btnCurrencyToggle.Text = string.Empty;
+            _btnCurrencyToggle.AccessibleName = "Narx valyutasi";
+            _btnCurrencyToggle.Paint += (s, e) =>
+            {
+                string currency = _cmbPriceCurrency.SelectedItem?.ToString() ?? "USD";
+                Rectangle textBounds = new Rectangle(0, 0, Math.Max(1, _btnCurrencyToggle.Width - 16), _btnCurrencyToggle.Height);
+                TextRenderer.DrawText(
+                    e.Graphics,
+                    currency,
+                    _btnCurrencyToggle.Font,
+                    textBounds,
+                    _btnCurrencyToggle.ForeColor,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                DrawChevronDown(
+                    e.Graphics,
+                    new Rectangle(_btnCurrencyToggle.Width - 18, 0, 12, _btnCurrencyToggle.Height),
+                    UiTheme.Muted);
+            };
             _btnCurrencyToggle.Click += (s, e) =>
             {
                 string current = _cmbPriceCurrency.SelectedItem?.ToString() ?? "USD";
@@ -208,32 +274,45 @@ namespace SantexnikaSRM.Forms
             };
             _currencyBox.Controls.Add(_btnCurrencyToggle);
 
-            _picNewProductImage.BackColor = Color.FromArgb(247, 250, 255);
-            _picNewProductImage.BorderStyle = BorderStyle.FixedSingle;
+            _picNewProductImage.BackColor = Color.White;
+            _picNewProductImage.BorderStyle = BorderStyle.None;
             _picNewProductImage.SizeMode = PictureBoxSizeMode.Zoom;
-            _picNewProductImage.SetBounds(0, 0, 70, 70);
+            _picNewProductImage.SetBounds(0, 0, 32, 32);
             SetNewProductImagePreview(null);
 
             _btnSelectImage.Text = "Rasm yuklash";
-            _btnSelectImage.Width = 122;
+            _btnSelectImage.Width = 132;
             _btnSelectImage.Height = 32;
             _btnSelectImage.Enabled = _canManageProducts;
             _btnSelectImage.FlatStyle = FlatStyle.Flat;
-            _btnSelectImage.FlatAppearance.BorderSize = 0;
-            _btnSelectImage.BackColor = Color.FromArgb(0, 112, 156);
-            _btnSelectImage.ForeColor = Color.White;
-            _btnSelectImage.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift SemiBold"), 10f, FontStyle.Bold);
+            _btnSelectImage.FlatAppearance.BorderSize = 1;
+            _btnSelectImage.FlatAppearance.BorderColor = UiTheme.Border;
+            _btnSelectImage.FlatAppearance.MouseOverBackColor = Color.FromArgb(245, 247, 250);
+            _btnSelectImage.BackColor = Color.White;
+            _btnSelectImage.ForeColor = UiTheme.Text;
+            _btnSelectImage.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI"), 9.5f, FontStyle.Regular);
+            _btnSelectImage.Image = CreateLineIconImage("upload", Color.FromArgb(72, 103, 153), 16);
+            _btnSelectImage.ImageAlign = ContentAlignment.MiddleLeft;
+            _btnSelectImage.TextImageRelation = TextImageRelation.ImageBeforeText;
+            _btnSelectImage.Padding = new Padding(8, 0, 8, 0);
             _btnSelectImage.Click += (_, __) => SelectNewProductImage();
 
             _btnClearImage.Text = "Olib tashlash";
-            _btnClearImage.Width = 122;
+            _btnClearImage.Width = 140;
             _btnClearImage.Height = 32;
             _btnClearImage.Enabled = _canManageProducts;
             _btnClearImage.FlatStyle = FlatStyle.Flat;
-            _btnClearImage.FlatAppearance.BorderSize = 0;
-            _btnClearImage.BackColor = Color.FromArgb(133, 149, 173);
-            _btnClearImage.ForeColor = Color.White;
-            _btnClearImage.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift SemiBold"), 10f, FontStyle.Bold);
+            _btnClearImage.FlatAppearance.BorderSize = 1;
+            _btnClearImage.FlatAppearance.BorderColor = UiTheme.Border;
+            _btnClearImage.FlatAppearance.BorderColor = Color.FromArgb(246, 214, 214);
+            _btnClearImage.FlatAppearance.MouseOverBackColor = Color.FromArgb(255, 242, 242);
+            _btnClearImage.BackColor = Color.FromArgb(255, 250, 250);
+            _btnClearImage.ForeColor = Color.FromArgb(174, 62, 62);
+            _btnClearImage.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI"), 9.5f, FontStyle.Regular);
+            _btnClearImage.Image = CreateLineIconImage("imageRemove", Color.FromArgb(196, 74, 74), 16);
+            _btnClearImage.ImageAlign = ContentAlignment.MiddleLeft;
+            _btnClearImage.TextImageRelation = TextImageRelation.ImageBeforeText;
+            _btnClearImage.Padding = new Padding(8, 0, 8, 0);
             _btnClearImage.Click += (_, __) =>
             {
                 _pendingNewProductImagePath = string.Empty;
@@ -241,33 +320,65 @@ namespace SantexnikaSRM.Forms
             };
 
             _imageBox.Controls.Add(_picNewProductImage);
+            _imageBox.Controls.Add(_lblImageSelection);
             _imageBox.Controls.Add(_btnSelectImage);
             _imageBox.Controls.Add(_btnClearImage);
 
+            inputs.Controls.Add(_lblNewProductTitle);
+            inputs.Controls.Add(_lblName);
+            inputs.Controls.Add(_lblCurrency);
+            inputs.Controls.Add(_lblPriceUsd);
+            inputs.Controls.Add(_lblQty);
+            inputs.Controls.Add(_lblPriceUzs);
             inputs.Controls.Add(_nameBox);
             inputs.Controls.Add(_currencyBox);
             inputs.Controls.Add(_priceUsdBox);
             inputs.Controls.Add(_qtyBox);
             inputs.Controls.Add(_priceUzsBox);
             inputs.Controls.Add(_imageBox);
+            _btnAddProduct.Text = "Qo'shish";
+            _btnAddProduct.Height = 40;
+            _btnAddProduct.FlatStyle = FlatStyle.Flat;
+            _btnAddProduct.FlatAppearance.BorderSize = 0;
+            _btnAddProduct.FlatAppearance.MouseOverBackColor = Color.FromArgb(78, 80, 225);
+            _btnAddProduct.FlatAppearance.MouseDownBackColor = Color.FromArgb(69, 71, 209);
+            _btnAddProduct.BackColor = Color.FromArgb(93, 95, 239);
+            _btnAddProduct.ForeColor = Color.White;
+            _btnAddProduct.Font = new Font(UiTheme.ResolveFontFamily("Segoe UI"), 9.5f, FontStyle.Regular);
+            _btnAddProduct.Cursor = Cursors.Hand;
+            _btnAddProduct.Image = CreateLineIconImage("add", Color.White, 16);
+            _btnAddProduct.ImageAlign = ContentAlignment.MiddleLeft;
+            _btnAddProduct.TextImageRelation = TextImageRelation.ImageBeforeText;
+            _btnAddProduct.Padding = new Padding(12, 0, 12, 0);
+            _btnAddProduct.Resize += (_, __) =>
+            {
+                _btnAddProduct.Region = new Region(RoundedRect(
+                    new Rectangle(0, 0, Math.Max(1, _btnAddProduct.Width), Math.Max(1, _btnAddProduct.Height)),
+                    6));
+            };
+            _btnAddProduct.Enabled = _canManageProducts;
+            _btnAddProduct.Click += AddProduct_Click;
+            inputs.Controls.Add(_btnAddProduct);
 
             Panel searchRow = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 64,
-                Padding = new Padding(0, 6, 0, 0)
+                Height = 60,
+                Padding = new Padding(0, 8, 0, 0),
+                BackColor = UiTheme.Background
             };
 
             Panel searchWrap = new Panel
             {
-                Height = 48
+                Height = 44,
+                BackColor = Color.White
             };
             searchWrap.Paint += (s, e) =>
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 Rectangle bounds = new Rectangle(1, 1, Math.Max(1, searchWrap.Width - 3), Math.Max(1, searchWrap.Height - 3));
-                using SolidBrush brush = new SolidBrush(Color.FromArgb(247, 250, 255));
-                using Pen border = new Pen(Color.FromArgb(180, 196, 218), 1.5f);
+                using SolidBrush brush = new SolidBrush(Color.White);
+                using Pen border = new Pen(UiTheme.Border, 1f);
                 using GraphicsPath path = RoundedRect(bounds, 8);
                 e.Graphics.FillPath(brush, path);
                 e.Graphics.DrawPath(border, path);
@@ -284,36 +395,44 @@ namespace SantexnikaSRM.Forms
                 Width = 26,
                 Height = 26,
                 Left = 12,
-                Top = 11,
-                ForeColor = Color.FromArgb(126, 147, 174),
+                Top = 9,
+                ForeColor = UiTheme.Muted,
                 BackColor = Color.Transparent
             };
 
             _txtSearch.BorderStyle = BorderStyle.None;
             _txtSearch.Left = 44;
-            _txtSearch.Top = 14;
+            _txtSearch.Top = 11;
             _txtSearch.Width = 600;
-            _txtSearch.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift"), 14, FontStyle.Regular);
-            _txtSearch.PlaceholderText = "Mahsulot nomini yozing...";
-            _txtSearch.BackColor = Color.FromArgb(247, 250, 255);
-            _txtSearch.ForeColor = Color.FromArgb(47, 64, 90);
+            _txtSearch.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI"), 10, FontStyle.Regular);
+            _txtSearch.PlaceholderText = "Mahsulot nomi bo'yicha qidirish...";
+            _txtSearch.BackColor = Color.White;
+            _txtSearch.ForeColor = UiTheme.Text;
 
-            Button btnAdd = CreateActionButton("+  Qo'shish", Color.FromArgb(18, 165, 95), Color.FromArgb(14, 145, 82));
-            btnAdd.Enabled = _canManageProducts;
-            btnAdd.Click += AddProduct_Click;
-
-            Button btnExport = CreateActionButton("Excel eksport", Color.FromArgb(0, 112, 156), Color.FromArgb(0, 98, 140));
+            Button btnExport = CreateActionButton("Excel eksport", Color.White);
             btnExport.Enabled = _canManageProducts;
+            btnExport.ForeColor = UiTheme.Text;
+            btnExport.FlatAppearance.BorderSize = 1;
+            btnExport.FlatAppearance.BorderColor = UiTheme.Border;
+            btnExport.FlatAppearance.MouseOverBackColor = Color.FromArgb(245, 247, 250);
+            btnExport.Image = BrandingAssets.TryLoadAssetImage("excel-export-icon.png");
+            btnExport.ImageAlign = ContentAlignment.MiddleLeft;
+            btnExport.TextImageRelation = TextImageRelation.ImageBeforeText;
+            btnExport.Padding = new Padding(12, 0, 12, 0);
+            btnExport.Resize += (_, __) =>
+            {
+                btnExport.Region = new Region(RoundedRect(new Rectangle(0, 0, Math.Max(1, btnExport.Width), Math.Max(1, btnExport.Height)), 6));
+            };
             btnExport.Click += Export_Click;
 
             _filterWrap.Height = 48;
-            _filterWrap.BackColor = Color.FromArgb(247, 250, 255);
+            _filterWrap.BackColor = Color.White;
             _filterWrap.Paint += (s, e) =>
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 Rectangle bounds = new Rectangle(1, 1, Math.Max(1, _filterWrap.Width - 3), Math.Max(1, _filterWrap.Height - 3));
-                using SolidBrush brush = new SolidBrush(Color.FromArgb(247, 250, 255));
-                using Pen border = new Pen(Color.FromArgb(180, 196, 218), 1.5f);
+                using SolidBrush brush = new SolidBrush(Color.White);
+                using Pen border = new Pen(UiTheme.Border, 1f);
                 using GraphicsPath path = RoundedRect(bounds, 8);
                 e.Graphics.FillPath(brush, path);
                 e.Graphics.DrawPath(border, path);
@@ -326,8 +445,8 @@ namespace SantexnikaSRM.Forms
             _cmbQuickFilter.DropDownStyle = ComboBoxStyle.DropDownList;
             _cmbQuickFilter.FlatStyle = FlatStyle.Flat;
             _cmbQuickFilter.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift"), 11, FontStyle.Regular);
-            _cmbQuickFilter.BackColor = Color.FromArgb(247, 250, 255);
-            _cmbQuickFilter.ForeColor = Color.FromArgb(45, 60, 87);
+            _cmbQuickFilter.BackColor = Color.White;
+            _cmbQuickFilter.ForeColor = UiTheme.Text;
             _cmbQuickFilter.DrawMode = DrawMode.OwnerDrawFixed;
             _cmbQuickFilter.ItemHeight = 24;
             _cmbQuickFilter.DrawItem += QuickFilter_DrawItem;
@@ -341,8 +460,10 @@ namespace SantexnikaSRM.Forms
             });
             _cmbQuickFilter.SelectedIndex = 0;
             _cmbQuickFilter.SelectedIndexChanged += (s, e) => ApplySearchAndBind();
-            _quickFilterArrowMask.BackColor = Color.FromArgb(247, 250, 255);
+            _quickFilterArrowMask.BackColor = Color.White;
             _quickFilterArrowMask.Cursor = Cursors.Hand;
+            _quickFilterArrowMask.Paint += (s, e) =>
+                DrawChevronDown(e.Graphics, _quickFilterArrowMask.ClientRectangle, UiTheme.Muted);
             _quickFilterArrowMask.Click += (s, e) =>
             {
                 _cmbQuickFilter.Focus();
@@ -355,19 +476,19 @@ namespace SantexnikaSRM.Forms
             searchWrap.Controls.Add(_txtSearch);
             searchRow.Controls.Add(searchWrap);
             searchRow.Controls.Add(_filterWrap);
-            searchRow.Controls.Add(btnAdd);
             searchRow.Controls.Add(btnExport);
 
             Panel gridCard = new Panel
             {
                 Dock = DockStyle.Fill,
-                Padding = new Padding(12, 4, 12, 4)
+                Padding = Padding.Empty,
+                BackColor = Color.White
             };
 
             Panel gridHolder = new Panel
             {
                 Dock = DockStyle.Fill,
-                Padding = new Padding(2),
+                Padding = new Padding(1),
                 BackColor = Color.White
             };
             gridHolder.Paint += (s, e) =>
@@ -393,37 +514,77 @@ namespace SantexnikaSRM.Forms
             _grid.BorderStyle = BorderStyle.None;
             _grid.ScrollBars = ScrollBars.Vertical;
             _grid.GridColor = Color.FromArgb(226, 233, 243);
+            _grid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
             _grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
-            _grid.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(34, 58, 90);
-            _grid.ColumnHeadersDefaultCellStyle.ForeColor = Color.White;
-            _grid.ColumnHeadersDefaultCellStyle.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift SemiBold"), 12, FontStyle.Bold);
-            _grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = Color.FromArgb(34, 58, 90);
-            _grid.ColumnHeadersDefaultCellStyle.SelectionForeColor = Color.White;
-            _grid.ColumnHeadersDefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
-            _grid.ColumnHeadersHeight = 40;
+            _grid.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(237, 242, 248);
+            _grid.ColumnHeadersDefaultCellStyle.ForeColor = Color.FromArgb(91, 109, 133);
+            _grid.ColumnHeadersDefaultCellStyle.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI"), 9, FontStyle.Regular);
+            _grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = Color.FromArgb(237, 242, 248);
+            _grid.ColumnHeadersDefaultCellStyle.SelectionForeColor = Color.FromArgb(91, 109, 133);
+            _grid.ColumnHeadersDefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleLeft;
+            _grid.ColumnHeadersHeight = 42;
             _grid.DefaultCellStyle.BackColor = Color.White;
-            _grid.DefaultCellStyle.ForeColor = Color.FromArgb(45, 60, 87);
-            _grid.DefaultCellStyle.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift"), 13, FontStyle.Regular);
-            _grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(226, 238, 247);
-            _grid.DefaultCellStyle.SelectionForeColor = Color.FromArgb(24, 37, 58);
-            _grid.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
-            _grid.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(247, 250, 253);
-            _grid.RowTemplate.Height = 40;
+            _grid.DefaultCellStyle.ForeColor = Color.FromArgb(29, 43, 66);
+            _grid.DefaultCellStyle.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI"), 10, FontStyle.Regular);
+            _grid.DefaultCellStyle.SelectionBackColor = GridSelectionBackColor;
+            _grid.DefaultCellStyle.SelectionForeColor = Color.FromArgb(29, 43, 66);
+            _grid.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+            _grid.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(248, 250, 253);
+            _grid.AlternatingRowsDefaultCellStyle.SelectionBackColor = GridSelectionBackColor;
+            _grid.RowTemplate.Height = 44;
             _grid.ColumnHeaderMouseClick += Grid_ColumnHeaderMouseClick;
             _grid.CellContentClick += Grid_CellContentClick;
+            _grid.CellPainting += Grid_CellPainting;
             _grid.CellFormatting += Grid_CellFormatting;
+            _grid.DataBindingComplete += (_, __) =>
+            {
+                if (_grid.IsHandleCreated)
+                {
+                    _grid.BeginInvoke(new Action(UpdateVisibleRange));
+                }
+            };
+            _grid.Scroll += (_, __) => UpdateVisibleRange();
+            _grid.Resize += (_, __) => UpdateVisibleRange();
+            _grid.CellMouseEnter += Grid_CellMouseEnter;
+            _grid.CellMouseLeave += (_, __) => _gridActionToolTip.SetToolTip(_grid, string.Empty);
             _grid.MouseWheel += Grid_MouseWheel;
             ConfigureGridColumns();
 
-            _lblFooter.Dock = DockStyle.Bottom;
-            _lblFooter.Height = 38;
-            _lblFooter.TextAlign = ContentAlignment.MiddleCenter;
-            _lblFooter.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift"), 12, FontStyle.Regular);
-            _lblFooter.ForeColor = Color.FromArgb(75, 98, 131);
+            Panel gridFooter = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 44,
+                BackColor = Color.White
+            };
+            gridFooter.Paint += (_, e) =>
+            {
+                using Pen border = new Pen(UiTheme.Border, 1f);
+                e.Graphics.DrawLine(border, 0, 0, gridFooter.Width, 0);
+            };
 
+            _lblFooter.Dock = DockStyle.Left;
+            _lblFooter.Width = 380;
+            _lblFooter.Height = 44;
+            _lblFooter.TextAlign = ContentAlignment.MiddleLeft;
+            _lblFooter.Padding = new Padding(16, 0, 0, 0);
+            _lblFooter.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI"), 9, FontStyle.Regular);
+            _lblFooter.ForeColor = UiTheme.Muted;
+            _lblFooter.BackColor = Color.White;
+
+            _lblVisibleRange.Dock = DockStyle.Right;
+            _lblVisibleRange.Width = 240;
+            _lblVisibleRange.Height = 44;
+            _lblVisibleRange.TextAlign = ContentAlignment.MiddleRight;
+            _lblVisibleRange.Padding = new Padding(0, 0, 16, 0);
+            _lblVisibleRange.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI"), 9, FontStyle.Regular);
+            _lblVisibleRange.ForeColor = UiTheme.Muted;
+            _lblVisibleRange.BackColor = Color.White;
+
+            gridFooter.Controls.Add(_lblVisibleRange);
+            gridFooter.Controls.Add(_lblFooter);
             gridHolder.Controls.Add(_grid);
             gridCard.Controls.Add(gridHolder);
-            gridCard.Controls.Add(_lblFooter);
+            gridCard.Controls.Add(gridFooter);
 
             topArea.Controls.Add(searchRow);
             topArea.Controls.Add(inputs);
@@ -437,7 +598,12 @@ namespace SantexnikaSRM.Forms
             {
                 _rateBadge.Left = Math.Max(0, header.ClientSize.Width - _rateBadge.Width);
                 LayoutTopBlocks();
+                UpdateVisibleRange();
+                topArea.Invalidate(true);
+                gridCard.Invalidate(true);
             };
+            Shown += (_, __) => BeginInvoke(new Action(UpdateVisibleRange));
+            FormClosed += (_, __) => _gridActionToolTip.Dispose();
 
             _txtPriceUsd.TextChanged += (s, e) =>
             {
@@ -474,10 +640,10 @@ namespace SantexnikaSRM.Forms
             LayoutTopBlocks();
         }
 
-        private void BuildStatCard(Panel panel, string caption, Label valueLabel, Color accent)
+        private void BuildStatCard(Panel panel, string caption, Label valueLabel, Color accent, string icon)
         {
             panel.Width = 380;
-            panel.Height = 64;
+            panel.Height = 78;
             panel.Paint += (s, e) =>
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -487,43 +653,205 @@ namespace SantexnikaSRM.Forms
                 using GraphicsPath path = RoundedRect(bounds, 8);
                 e.Graphics.FillPath(fill, path);
                 e.Graphics.DrawPath(border, path);
-                using SolidBrush accentBrush = new SolidBrush(accent);
-                e.Graphics.FillRectangle(accentBrush, 0, 8, 3, Math.Max(1, panel.Height - 16));
+                DrawLineIcon(e.Graphics, icon, new Rectangle(panel.Width - 38, 15, 24, 24), accent);
             };
 
             Label lblCap = new Label
             {
                 Text = caption,
                 AutoSize = true,
-                Left = 12,
-                Top = 8,
-                Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift"), 10, FontStyle.Regular),
+                Left = 14,
+                Top = 11,
+                Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI"), 9, FontStyle.Regular),
                 ForeColor = UiTheme.Muted,
                 BackColor = Color.Transparent
             };
 
             valueLabel.AutoSize = true;
-            valueLabel.Left = 12;
-            valueLabel.Top = 30;
-            valueLabel.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift SemiBold"), 18, FontStyle.Bold);
-            valueLabel.ForeColor = UiTheme.Text;
+            valueLabel.Left = 14;
+            valueLabel.Top = 34;
+            valueLabel.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI"), 19, FontStyle.Bold);
+            valueLabel.ForeColor = accent;
             valueLabel.BackColor = Color.Transparent;
 
             panel.Controls.Add(lblCap);
             panel.Controls.Add(valueLabel);
         }
 
+        private static void DrawLineIcon(Graphics graphics, string icon, Rectangle bounds, Color color)
+        {
+            GraphicsState state = graphics.Save();
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            graphics.TranslateTransform(bounds.Left, bounds.Top);
+            graphics.ScaleTransform(bounds.Width / 24f, bounds.Height / 24f);
+            using Pen pen = new Pen(color, 1.8f)
+            {
+                LineJoin = LineJoin.Round,
+                StartCap = LineCap.Round,
+                EndCap = LineCap.Round
+            };
+
+            if (icon == "products")
+            {
+                graphics.DrawLines(pen, new[]
+                {
+                    new Point(12, 2), new Point(21, 7), new Point(21, 17),
+                    new Point(12, 22), new Point(3, 17), new Point(3, 7), new Point(12, 2)
+                });
+                graphics.DrawLine(pen, 3, 7, 12, 12);
+                graphics.DrawLine(pen, 21, 7, 12, 12);
+                graphics.DrawLine(pen, 12, 12, 12, 22);
+                graphics.DrawLine(pen, 7, 5, 16, 10);
+            }
+            else if (icon == "quantity")
+            {
+                graphics.DrawLines(pen, new[]
+                {
+                    new Point(12, 2), new Point(21, 7), new Point(12, 12), new Point(3, 7), new Point(12, 2)
+                });
+                graphics.DrawLines(pen, new[] { new Point(3, 11), new Point(12, 16), new Point(21, 11) });
+                graphics.DrawLines(pen, new[] { new Point(3, 15), new Point(12, 20), new Point(21, 15) });
+                graphics.DrawLine(pen, 12, 12, 12, 16);
+            }
+            else if (icon == "value")
+            {
+                using GraphicsPath wallet = RoundedRect(new Rectangle(2, 5, 20, 15), 3);
+                graphics.DrawPath(pen, wallet);
+                graphics.DrawLine(pen, 3, 9, 21, 9);
+                graphics.DrawLine(pen, 15, 10, 22, 10);
+                graphics.DrawLine(pen, 15, 10, 15, 17);
+                graphics.DrawLine(pen, 15, 17, 22, 17);
+                graphics.DrawEllipse(pen, 18, 12, 1.5f, 1.5f);
+            }
+            else if (icon == "imagePlus")
+            {
+                using GraphicsPath frame = RoundedRect(new Rectangle(2, 3, 20, 18), 2);
+                graphics.DrawPath(pen, frame);
+                graphics.DrawEllipse(pen, 6, 7, 3, 3);
+                graphics.DrawLines(pen, new[]
+                {
+                    new Point(4, 18), new Point(10, 12), new Point(14, 16), new Point(17, 13), new Point(20, 17)
+                });
+                graphics.DrawEllipse(pen, 16, 1, 7, 7);
+                graphics.DrawLine(pen, 19.5f, 2.8f, 19.5f, 6.2f);
+                graphics.DrawLine(pen, 17.8f, 4.5f, 21.2f, 4.5f);
+            }
+            else if (icon == "upload")
+            {
+                graphics.DrawLine(pen, 12, 3, 12, 15);
+                graphics.DrawLine(pen, 7, 8, 12, 3);
+                graphics.DrawLine(pen, 17, 8, 12, 3);
+                graphics.DrawLine(pen, 4, 14, 4, 20);
+                graphics.DrawLine(pen, 4, 20, 20, 20);
+                graphics.DrawLine(pen, 20, 20, 20, 14);
+                graphics.DrawLine(pen, 8, 15, 8, 17);
+                graphics.DrawLine(pen, 16, 15, 16, 17);
+            }
+            else if (icon == "imageRemove")
+            {
+                using GraphicsPath frame = RoundedRect(new Rectangle(2, 4, 20, 16), 2);
+                graphics.DrawPath(pen, frame);
+                graphics.DrawEllipse(pen, 6, 8, 3, 3);
+                graphics.DrawLines(pen, new[]
+                {
+                    new Point(4, 17), new Point(10, 12), new Point(13, 15), new Point(16, 12)
+                });
+                graphics.DrawLine(pen, 17, 3, 22, 8);
+                graphics.DrawLine(pen, 22, 3, 17, 8);
+            }
+            else if (icon == "add")
+            {
+                graphics.DrawEllipse(pen, 3, 3, 18, 18);
+                graphics.DrawLine(pen, 12, 7, 12, 17);
+                graphics.DrawLine(pen, 7, 12, 17, 12);
+            }
+            else if (icon == "export")
+            {
+                graphics.DrawLines(pen, new[]
+                {
+                    new Point(13, 2), new Point(13, 7), new Point(5, 7), new Point(5, 22),
+                    new Point(16, 22), new Point(16, 18)
+                });
+                graphics.DrawLine(pen, 13, 2, 18, 7);
+                graphics.DrawLine(pen, 13, 2, 13, 7);
+                graphics.DrawLine(pen, 13, 7, 18, 7);
+                graphics.DrawLine(pen, 8, 11, 12, 11);
+                graphics.DrawLine(pen, 8, 14, 12, 14);
+                graphics.DrawLine(pen, 8, 17, 11, 17);
+                graphics.DrawLine(pen, 19, 11, 19, 19);
+                graphics.DrawLine(pen, 16, 16, 19, 19);
+                graphics.DrawLine(pen, 22, 16, 19, 19);
+            }
+            graphics.Restore(state);
+        }
+
+        private static Image CreateLineIconImage(string icon, Color color, int size)
+        {
+            int canvasSize = size + 4;
+            Bitmap image = new Bitmap(canvasSize, canvasSize);
+            using Graphics graphics = Graphics.FromImage(image);
+            graphics.Clear(Color.Transparent);
+            DrawLineIcon(graphics, icon, new Rectangle(2, 2, size, size), color);
+            return image;
+        }
+
+        private static Image CreateProductImagePlaceholder(Color color, int size = 32)
+        {
+            int imageSize = Math.Max(1, size);
+            Bitmap image = new Bitmap(imageSize, imageSize);
+            using Graphics graphics = Graphics.FromImage(image);
+            graphics.Clear(Color.Transparent);
+            Image? placeholder = BrandingAssets.TryLoadAssetImage("product-no-image.png");
+            if (placeholder != null)
+            {
+                graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                graphics.SmoothingMode = SmoothingMode.HighQuality;
+                graphics.DrawImage(placeholder, new Rectangle(0, 0, imageSize, imageSize));
+            }
+            else
+            {
+                DrawLineIcon(graphics, "imagePlus", new Rectangle(0, 0, imageSize, imageSize), color);
+            }
+
+            return image;
+        }
+
+        private static Image GetGridProductImagePlaceholder()
+        {
+            if (_gridProductImagePlaceholder == null)
+            {
+                Bitmap placeholder = new Bitmap(38, 38);
+                using Graphics graphics = Graphics.FromImage(placeholder);
+                graphics.Clear(Color.Transparent);
+                DrawLineIcon(graphics, "imageRemove", new Rectangle(7, 7, 24, 24), Color.FromArgb(151, 163, 180));
+                _gridProductImagePlaceholder = placeholder;
+            }
+
+            return _gridProductImagePlaceholder;
+        }
+
+        private static void ConfigureProductFieldLabel(Label label, string text, float fontSize, FontStyle style)
+        {
+            label.Text = text;
+            label.AutoSize = false;
+            label.Height = 18;
+            label.TextAlign = ContentAlignment.MiddleLeft;
+            label.Font = new Font(UiTheme.ResolveFontFamily("Segoe UI"), fontSize, style);
+            label.ForeColor = UiTheme.Muted;
+            label.BackColor = Color.Transparent;
+        }
+
         private static void PrepareInputContainer(Panel container, TextBox box, string placeholder)
         {
             container.Height = 40;
             container.Padding = new Padding(12, 8, 12, 8);
-            container.BackColor = Color.FromArgb(247, 250, 255);
+            container.BackColor = Color.White;
             container.Paint += (s, e) =>
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 Rectangle bounds = new Rectangle(1, 1, Math.Max(1, container.Width - 3), Math.Max(1, container.Height - 3));
-                using SolidBrush brush = new SolidBrush(Color.FromArgb(247, 250, 255));
-                using Pen border = new Pen(Color.FromArgb(180, 196, 218), 1f);
+                using SolidBrush brush = new SolidBrush(Color.White);
+                using Pen border = new Pen(UiTheme.Border, 1f);
                 using GraphicsPath path = RoundedRect(bounds, 8);
                 e.Graphics.FillPath(brush, path);
                 e.Graphics.DrawPath(border, path);
@@ -535,10 +863,10 @@ namespace SantexnikaSRM.Forms
 
             box.BorderStyle = BorderStyle.None;
             box.Dock = DockStyle.Fill;
-            box.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift"), 12, FontStyle.Regular);
+            box.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI"), 10, FontStyle.Regular);
             box.PlaceholderText = placeholder;
-            box.BackColor = Color.FromArgb(247, 250, 255);
-            box.ForeColor = Color.FromArgb(55, 74, 102);
+            box.BackColor = Color.White;
+            box.ForeColor = UiTheme.Text;
             container.Controls.Add(box);
         }
 
@@ -546,13 +874,13 @@ namespace SantexnikaSRM.Forms
         {
             container.Height = 40;
             container.Padding = new Padding(8, 6, 8, 6);
-            container.BackColor = Color.FromArgb(247, 250, 255);
+            container.BackColor = Color.White;
             container.Paint += (s, e) =>
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 Rectangle bounds = new Rectangle(1, 1, Math.Max(1, container.Width - 3), Math.Max(1, container.Height - 3));
-                using SolidBrush brush = new SolidBrush(Color.FromArgb(247, 250, 255));
-                using Pen border = new Pen(Color.FromArgb(180, 196, 218), 1f);
+                using SolidBrush brush = new SolidBrush(Color.White);
+                using Pen border = new Pen(UiTheme.Border, 1f);
                 using GraphicsPath path = RoundedRect(bounds, 8);
                 e.Graphics.FillPath(brush, path);
                 e.Graphics.DrawPath(border, path);
@@ -564,20 +892,20 @@ namespace SantexnikaSRM.Forms
 
             box.Dock = DockStyle.Fill;
             box.FlatStyle = FlatStyle.Flat;
-            box.BackColor = Color.FromArgb(247, 250, 255);
-            box.ForeColor = Color.FromArgb(55, 74, 102);
+            box.BackColor = Color.White;
+            box.ForeColor = UiTheme.Text;
             container.Controls.Add(box);
         }
 
         private void ApplyCurrencyInputMode()
         {
             bool isUsdInput = !string.Equals(_cmbPriceCurrency.SelectedItem?.ToString(), "UZS", StringComparison.Ordinal);
-            UpdateCurrencySelectorVisual(isUsdInput);
+            UpdateCurrencySelectorVisual();
             _txtPriceUsd.ReadOnly = !isUsdInput;
             _txtPriceUzs.ReadOnly = isUsdInput;
 
-            _txtPriceUsd.BackColor = isUsdInput ? Color.FromArgb(247, 250, 255) : Color.FromArgb(241, 245, 251);
-            _txtPriceUzs.BackColor = isUsdInput ? Color.FromArgb(241, 245, 251) : Color.FromArgb(247, 250, 255);
+            _txtPriceUsd.BackColor = isUsdInput ? Color.White : Color.FromArgb(247, 249, 252);
+            _txtPriceUzs.BackColor = isUsdInput ? Color.FromArgb(247, 249, 252) : Color.White;
 
             if (isUsdInput)
             {
@@ -589,11 +917,30 @@ namespace SantexnikaSRM.Forms
             }
         }
 
-        private void UpdateCurrencySelectorVisual(bool isUsdInput)
+        private void UpdateCurrencySelectorVisual()
         {
-            _btnCurrencyToggle.Text = isUsdInput ? "USD" : "UZS";
-            _btnCurrencyToggle.BackColor = Color.FromArgb(247, 250, 255);
-            _btnCurrencyToggle.ForeColor = Color.FromArgb(55, 74, 102);
+            _btnCurrencyToggle.BackColor = Color.White;
+            _btnCurrencyToggle.ForeColor = UiTheme.Text;
+            _btnCurrencyToggle.Invalidate();
+        }
+
+        private static void DrawChevronDown(Graphics graphics, Rectangle bounds, Color color)
+        {
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            float centerX = bounds.Left + bounds.Width / 2f;
+            float centerY = bounds.Top + bounds.Height / 2f;
+            using Pen pen = new Pen(color, 1.6f)
+            {
+                StartCap = LineCap.Round,
+                EndCap = LineCap.Round,
+                LineJoin = LineJoin.Round
+            };
+            graphics.DrawLines(pen, new[]
+            {
+                new PointF(centerX - 3.5f, centerY - 1.5f),
+                new PointF(centerX, centerY + 2f),
+                new PointF(centerX + 3.5f, centerY - 1.5f)
+            });
         }
 
         private void SyncPriceFieldsFromUsd()
@@ -625,41 +972,31 @@ namespace SantexnikaSRM.Forms
             _priceSyncInProgress = false;
         }
 
-        private Button CreateActionButton(string text, Color c1, Color c2)
+        private Button CreateActionButton(string text, Color backColor)
         {
-            Button btn = new Button
+            Button button = new Button
             {
                 Text = text,
-                Height = 48,
-                Width = 176,
+                Height = 44,
+                Width = 184,
                 FlatStyle = FlatStyle.Flat,
-                FlatAppearance = { BorderSize = 0 },
-                ForeColor = Color.White,
-                Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift SemiBold"), 11.5f, FontStyle.Bold),
+                FlatAppearance = { BorderSize = 1, BorderColor = UiTheme.Border },
+                ForeColor = UiTheme.Text,
+                Font = new Font(UiTheme.ResolveFontFamily("Segoe UI"), 9.5f, FontStyle.Regular),
                 Cursor = Cursors.Hand,
-                BackColor = Color.Transparent,
-                UseVisualStyleBackColor = false
+                BackColor = backColor,
+                UseVisualStyleBackColor = false,
+                TextAlign = ContentAlignment.MiddleCenter,
+                ImageAlign = ContentAlignment.MiddleLeft,
+                TextImageRelation = TextImageRelation.ImageBeforeText,
+                Padding = new Padding(12, 0, 12, 0)
             };
-            btn.FlatAppearance.MouseOverBackColor = Color.Transparent;
-            btn.FlatAppearance.MouseDownBackColor = Color.Transparent;
-            btn.Paint += (s, e) =>
+            button.FlatAppearance.MouseOverBackColor = Color.FromArgb(245, 247, 250);
+            button.Resize += (_, __) =>
             {
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                using var brush = new LinearGradientBrush(btn.ClientRectangle, c1, c2, 0f);
-                using GraphicsPath path = RoundedRect(btn.ClientRectangle, 8);
-                e.Graphics.FillPath(brush, path);
-                TextRenderer.DrawText(e.Graphics, btn.Text, btn.Font, btn.ClientRectangle, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                button.Region = new Region(RoundedRect(new Rectangle(0, 0, Math.Max(1, button.Width), Math.Max(1, button.Height)), 6));
             };
-            btn.Resize += (s, e) =>
-            {
-                btn.Region = new Region(RoundedRect(new Rectangle(0, 0, Math.Max(1, btn.Width), Math.Max(1, btn.Height)), 8));
-            };
-            btn.Region = new Region(RoundedRect(new Rectangle(0, 0, Math.Max(1, btn.Width), Math.Max(1, btn.Height)), 8));
-
-            btn.MouseDown += (s, e) => btn.Top += 1;
-            btn.MouseUp += (s, e) => btn.Top -= 1;
-            btn.MouseLeave += (s, e) => { };
-            return btn;
+            return button;
         }
 
         private void LayoutTopBlocks()
@@ -678,66 +1015,80 @@ namespace SantexnikaSRM.Forms
 
             int fullWidth = stats.ClientSize.Width;
             int gap = 12;
-            int cardWidth = (fullWidth - gap * 2) / 3;
-            cardWidth = Math.Max(180, Math.Min(cardWidth, 390));
-            int cardsBlockWidth = (cardWidth * 3) + (gap * 2);
-            int cardsLeft = Math.Max(0, (fullWidth - cardsBlockWidth) / 2);
+            int cardWidth = Math.Max(180, (fullWidth - gap * 2) / 3);
+            _cardProducts.SetBounds(0, 5, cardWidth, 78);
+            _cardQty.SetBounds(cardWidth + gap, 5, cardWidth, 78);
+            _cardValue.SetBounds((cardWidth + gap) * 2, 5, cardWidth, 78);
 
-            _cardProducts.SetBounds(cardsLeft, 4, cardWidth, 64);
-            _cardQty.SetBounds(cardsLeft + cardWidth + gap, 4, cardWidth, 64);
-            _cardValue.SetBounds(cardsLeft + (cardWidth + gap) * 2, 4, cardWidth, 64);
+            int inputWidth = inputs.ClientSize.Width;
+            int fieldLeft = 14;
+            int fieldGap = 8;
+            int currencyWidth = 86;
+            int priceUsdWidth = 140;
+            int quantityWidth = 100;
+            int priceUzsWidth = 150;
+            int addWidth = 130;
+            int nameWidth = Math.Max(
+                170,
+                inputWidth - (fieldLeft * 2) - currencyWidth - priceUsdWidth - quantityWidth - priceUzsWidth - addWidth - (fieldGap * 5));
 
-            _nameBox.SetBounds(0, 10, 210, 40);
-            _currencyBox.SetBounds(220, 10, 80, 40);
-            _priceUsdBox.SetBounds(310, 10, 130, 40);
-            _qtyBox.SetBounds(450, 10, 120, 40);
-            _priceUzsBox.SetBounds(580, 10, 150, 40);
-            _imageBox.SetBounds(0, 58, Math.Max(420, inputs.ClientSize.Width - 20), 48);
-            _picNewProductImage.SetBounds(0, 0, 46, 46);
-            _btnSelectImage.SetBounds(58, 7, 132, 32);
-            _btnClearImage.SetBounds(198, 7, 132, 32);
-            _btnCurrencyToggle.SetBounds(7, 6, 66, 28);
+            _lblNewProductTitle.SetBounds(fieldLeft, 7, 300, 24);
+            int imageBoxWidth = 32 + 8 + 140 + 8 + _btnSelectImage.Width + 8 + _btnClearImage.Width;
+            _imageBox.SetBounds(Math.Max(fieldLeft, inputWidth - imageBoxWidth - fieldLeft), 6, imageBoxWidth, 32);
+            _picNewProductImage.SetBounds(0, 0, 32, 32);
+            _lblImageSelection.SetBounds(40, 0, 140, 32);
+            _btnSelectImage.SetBounds(188, 0, _btnSelectImage.Width, 32);
+            _btnClearImage.SetBounds(188 + _btnSelectImage.Width + 8, 0, _btnClearImage.Width, 32);
+
+            int labelTop = 47;
+            int fieldTop = 67;
+            int fieldHeight = 40;
+            _lblName.SetBounds(fieldLeft, labelTop, nameWidth, 18);
+            _nameBox.SetBounds(fieldLeft, fieldTop, nameWidth, fieldHeight);
+            fieldLeft += nameWidth + fieldGap;
+            _lblCurrency.SetBounds(fieldLeft, labelTop, currencyWidth, 18);
+            _currencyBox.SetBounds(fieldLeft, fieldTop, currencyWidth, fieldHeight);
+            _btnCurrencyToggle.SetBounds(5, 6, currencyWidth - 10, 28);
+            fieldLeft += currencyWidth + fieldGap;
+            _lblPriceUsd.SetBounds(fieldLeft, labelTop, priceUsdWidth, 18);
+            _priceUsdBox.SetBounds(fieldLeft, fieldTop, priceUsdWidth, fieldHeight);
+            fieldLeft += priceUsdWidth + fieldGap;
+            _lblQty.SetBounds(fieldLeft, labelTop, quantityWidth, 18);
+            _qtyBox.SetBounds(fieldLeft, fieldTop, quantityWidth, fieldHeight);
+            fieldLeft += quantityWidth + fieldGap;
+            _lblPriceUzs.SetBounds(fieldLeft, labelTop, priceUzsWidth, 18);
+            _priceUzsBox.SetBounds(fieldLeft, fieldTop, priceUzsWidth, fieldHeight);
+            fieldLeft += priceUzsWidth + fieldGap;
+            _btnAddProduct.SetBounds(fieldLeft, fieldTop, addWidth, fieldHeight);
 
             Panel searchWrap = searchRow.Controls.OfType<Panel>().FirstOrDefault() ?? new Panel();
-            Button[] actionBtns = searchRow.Controls.OfType<Button>().ToArray();
+            Button? btnExport = searchRow.Controls.OfType<Button>().FirstOrDefault();
             int rowWidth = searchRow.ClientSize.Width;
 
-            if (actionBtns.Length >= 2)
+            if (btnExport != null)
             {
-                int gapSearchToBtn = 12;
-                int gapFilterToBtn = 10;
-                int gapBetweenBtns = 10;
-                int minSearchWidth = 260;
-                int filterWidth = 190;
+                const int searchGap = 12;
+                const int filterGap = 12;
+                int exportWidth = Math.Min(184, Math.Max(150, rowWidth / 5));
+                int filterWidth = Math.Min(220, Math.Max(170, rowWidth / 5));
+                int exportLeft = rowWidth - exportWidth;
+                int filterLeft = Math.Max(180, exportLeft - filterGap - filterWidth);
+                int filterActualWidth = exportLeft - filterGap - filterLeft;
 
-                int btnAddWidth = actionBtns[0].Width;
-                int btnExportWidth = actionBtns[1].Width;
-
-                int requiredWidth = minSearchWidth + gapSearchToBtn + filterWidth + gapFilterToBtn + gapBetweenBtns + btnAddWidth + btnExportWidth;
-                if (rowWidth < requiredWidth)
-                {
-                    int availableButtons = Math.Max(240, rowWidth - minSearchWidth - gapSearchToBtn - filterWidth - gapFilterToBtn - gapBetweenBtns);
-                    btnAddWidth = Math.Max(110, availableButtons / 2);
-                    btnExportWidth = Math.Max(120, availableButtons - btnAddWidth);
-                    filterWidth = Math.Max(145, rowWidth - btnAddWidth - btnExportWidth - gapBetweenBtns - gapFilterToBtn - gapSearchToBtn - 180);
-                }
-
-                actionBtns[0].Width = btnAddWidth;
-                actionBtns[1].Width = btnExportWidth;
-
-                actionBtns[1].SetBounds(rowWidth - actionBtns[1].Width, 10, actionBtns[1].Width, 48);
-                actionBtns[0].SetBounds(actionBtns[1].Left - gapBetweenBtns - actionBtns[0].Width, 10, actionBtns[0].Width, 48);
-                _filterWrap.SetBounds(actionBtns[0].Left - gapFilterToBtn - filterWidth, 10, filterWidth, 48);
-                _cmbQuickFilter.SetBounds(10, 10, Math.Max(90, _filterWrap.Width - 20), 28);
-                _quickFilterArrowMask.SetBounds(Math.Max(0, _filterWrap.Width - 30), 6, 20, Math.Max(1, _filterWrap.Height - 12));
+                btnExport.SetBounds(exportLeft, 8, exportWidth, 44);
+                _filterWrap.SetBounds(filterLeft, 8, filterActualWidth, 44);
+                _cmbQuickFilter.SetBounds(8, 7, Math.Max(90, _filterWrap.Width - 34), 30);
+                _quickFilterArrowMask.SetBounds(
+                    Math.Max(0, _cmbQuickFilter.Right - 24),
+                    _cmbQuickFilter.Top,
+                    24,
+                    _cmbQuickFilter.Height);
                 _quickFilterArrowMask.BringToFront();
-
-                int searchWidth = Math.Max(180, _filterWrap.Left - gapSearchToBtn);
-                searchWrap.SetBounds(0, 10, searchWidth, 48);
+                searchWrap.SetBounds(0, 8, Math.Max(180, _filterWrap.Left - searchGap), 44);
             }
             else
             {
-                searchWrap.SetBounds(0, 10, rowWidth, 48);
+                searchWrap.SetBounds(0, 8, rowWidth, 44);
                 _filterWrap.SetBounds(0, 10, 0, 0);
                 _quickFilterArrowMask.SetBounds(0, 0, 0, 0);
             }
@@ -761,10 +1112,15 @@ namespace SantexnikaSRM.Forms
                 Name = "Rasm",
                 DataPropertyName = "PreviewImage",
                 HeaderText = "Rasm",
-                Width = 64,
+                Width = 60,
                 AutoSizeMode = DataGridViewAutoSizeColumnMode.None,
                 ImageLayout = DataGridViewImageCellLayout.Zoom,
-                DefaultCellStyle = { NullValue = null }
+                DefaultCellStyle =
+                {
+                    NullValue = null,
+                    Alignment = DataGridViewContentAlignment.MiddleCenter
+                },
+                HeaderCell = { Style = { Alignment = DataGridViewContentAlignment.MiddleCenter } }
             });
 
             _grid.Columns.Add(new DataGridViewTextBoxColumn
@@ -772,7 +1128,9 @@ namespace SantexnikaSRM.Forms
                 Name = "MahsulotNomi",
                 DataPropertyName = "MahsulotNomi",
                 HeaderText = "Mahsulot nomi",
-                DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleCenter }
+                FillWeight = 34,
+                DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleLeft },
+                HeaderCell = { Style = { Alignment = DataGridViewContentAlignment.MiddleLeft } }
             });
 
             _grid.Columns.Add(new DataGridViewTextBoxColumn
@@ -780,11 +1138,14 @@ namespace SantexnikaSRM.Forms
                 Name = "Soni",
                 DataPropertyName = "Soni",
                 HeaderText = "Soni",
+                FillWeight = 12,
                 DefaultCellStyle =
                 {
                     Alignment = DataGridViewContentAlignment.MiddleCenter,
-                    Format = "#,##0.##"
-                }
+                    Format = "#,##0.##",
+                    Padding = new Padding(0)
+                },
+                HeaderCell = { Style = { Alignment = DataGridViewContentAlignment.MiddleCenter, Padding = new Padding(0) } }
             });
 
             _grid.Columns.Add(new DataGridViewTextBoxColumn
@@ -792,7 +1153,9 @@ namespace SantexnikaSRM.Forms
                 Name = "NarxiUSD",
                 DataPropertyName = "NarxiUSD",
                 HeaderText = "Narxi (USD)",
-                DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleCenter }
+                FillWeight = 20,
+                DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleCenter, Padding = new Padding(0) },
+                HeaderCell = { Style = { Alignment = DataGridViewContentAlignment.MiddleCenter, Padding = new Padding(0) } }
             });
 
             _grid.Columns.Add(new DataGridViewTextBoxColumn
@@ -800,54 +1163,135 @@ namespace SantexnikaSRM.Forms
                 Name = "NarxiUZS",
                 DataPropertyName = "NarxiUZS",
                 HeaderText = "Narxi (UZS)",
-                DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleCenter }
+                FillWeight = 24,
+                DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleCenter, Padding = new Padding(0) },
+                HeaderCell = { Style = { Alignment = DataGridViewContentAlignment.MiddleCenter, Padding = new Padding(0) } }
             });
 
-            Image? editIcon = BrandingAssets.TryLoadAssetImage("edit-pencil.png");
-            if (editIcon != null)
+            _grid.Columns.Add(new DataGridViewButtonColumn
             {
-                _grid.Columns.Add(new DataGridViewImageColumn
-                {
-                    Name = EditColumnName,
-                    HeaderText = "Tahrir",
-                    Image = editIcon,
-                    ImageLayout = DataGridViewImageCellLayout.Zoom,
-                    Width = 64,
-                    AutoSizeMode = DataGridViewAutoSizeColumnMode.None,
-                    SortMode = DataGridViewColumnSortMode.NotSortable,
-                    Visible = _canManageProducts
-                });
-            }
-            else
-            {
-                _grid.Columns.Add(new DataGridViewButtonColumn
-                {
-                    Name = EditColumnName,
-                    HeaderText = "Tahrir",
-                    Text = "Tahrir",
-                    UseColumnTextForButtonValue = true,
-                    FlatStyle = FlatStyle.Flat,
-                    Width = 64,
-                    AutoSizeMode = DataGridViewAutoSizeColumnMode.None,
-                    SortMode = DataGridViewColumnSortMode.NotSortable,
-                    Visible = _canManageProducts
-                });
-            }
+                Name = EditColumnName,
+                HeaderText = "Tahrir",
+                Text = string.Empty,
+                UseColumnTextForButtonValue = true,
+                FlatStyle = FlatStyle.Flat,
+                Width = 64,
+                AutoSizeMode = DataGridViewAutoSizeColumnMode.None,
+                SortMode = DataGridViewColumnSortMode.NotSortable,
+                Visible = _canManageProducts,
+                HeaderCell = { Style = { Alignment = DataGridViewContentAlignment.MiddleCenter } }
+            });
 
             _grid.Columns.Add(new DataGridViewButtonColumn
             {
                 Name = RemoveColumnName,
                 HeaderText = "O'chirish",
-                Text = "O'chirish",
+                Text = string.Empty,
                 UseColumnTextForButtonValue = true,
                 FlatStyle = FlatStyle.Flat,
-                Width = 92,
+                Width = 76,
                 AutoSizeMode = DataGridViewAutoSizeColumnMode.None,
                 SortMode = DataGridViewColumnSortMode.NotSortable,
-                Visible = _canManageProducts
+                Visible = _canManageProducts,
+                HeaderCell = { Style = { Alignment = DataGridViewContentAlignment.MiddleCenter } }
             });
 
             _grid.DataSource = _gridSource;
+            foreach (DataGridViewColumn column in _grid.Columns)
+            {
+                column.DefaultCellStyle.SelectionBackColor = GridSelectionBackColor;
+                column.DefaultCellStyle.SelectionForeColor = Color.FromArgb(29, 43, 66);
+            }
+        }
+
+        private void Grid_CellPainting(object? sender, DataGridViewCellPaintingEventArgs e)
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex < 0)
+            {
+                return;
+            }
+
+            string columnName = _grid.Columns[e.ColumnIndex].Name;
+            if (_grid.Rows[e.RowIndex].Selected && e.CellStyle is DataGridViewCellStyle cellStyle)
+            {
+                cellStyle.SelectionBackColor = GridSelectionBackColor;
+                cellStyle.SelectionForeColor = Color.FromArgb(29, 43, 66);
+            }
+
+            if (columnName != EditColumnName && columnName != RemoveColumnName)
+            {
+                return;
+            }
+
+            if (e.Graphics is not Graphics graphics)
+            {
+                return;
+            }
+
+            e.Paint(e.CellBounds, DataGridViewPaintParts.Background | DataGridViewPaintParts.Border);
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            Rectangle button = new Rectangle(
+                e.CellBounds.Left + (e.CellBounds.Width - 32) / 2,
+                e.CellBounds.Top + (e.CellBounds.Height - 32) / 2,
+                32,
+                32);
+            using GraphicsPath path = RoundedRect(button, 6);
+            using SolidBrush fill = new SolidBrush(
+                columnName == EditColumnName
+                    ? Color.FromArgb(241, 240, 255)
+                    : Color.FromArgb(255, 241, 239));
+            graphics.FillPath(fill, path);
+
+            if (columnName == EditColumnName)
+            {
+                DrawEditActionIcon(graphics, button);
+            }
+            else
+            {
+                DrawRemoveActionIcon(graphics, button);
+            }
+
+            e.Handled = true;
+        }
+
+        private void Grid_CellMouseEnter(object? sender, DataGridViewCellEventArgs e)
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex < 0)
+            {
+                return;
+            }
+
+            string columnName = _grid.Columns[e.ColumnIndex].Name;
+            string? tip = columnName == EditColumnName
+                ? "Mahsulotni tahrirlash"
+                : columnName == RemoveColumnName
+                    ? "Mahsulotni ro'yxatdan yashirish"
+                    : null;
+            _gridActionToolTip.SetToolTip(_grid, tip ?? string.Empty);
+        }
+
+        private static void DrawEditActionIcon(Graphics graphics, Rectangle bounds)
+        {
+            using Font iconFont = UiTheme.IconFont(16);
+            TextRenderer.DrawText(
+                graphics,
+                "\uE70F",
+                iconFont,
+                bounds,
+                Color.FromArgb(93, 95, 239),
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        }
+
+        private static void DrawRemoveActionIcon(Graphics graphics, Rectangle bounds)
+        {
+            using Font iconFont = UiTheme.IconFont(16);
+            TextRenderer.DrawText(
+                graphics,
+                "\uE74D",
+                iconFont,
+                bounds,
+                Color.FromArgb(222, 75, 75),
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
         }
 
         private void AddProduct_Click(object? sender, EventArgs e)
@@ -946,18 +1390,31 @@ namespace SantexnikaSRM.Forms
         {
             if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath))
             {
-                _picNewProductImage.Image = BrandingAssets.TryLoadAssetImage("tile-products.png");
+                ReplaceNewProductPreview(CreateProductImagePlaceholder(UiTheme.Muted));
+                _lblImageSelection.Text = "Rasm tanlanmagan";
                 return;
             }
 
             try
             {
                 using Bitmap loaded = new Bitmap(sourcePath);
-                _picNewProductImage.Image = new Bitmap(loaded);
+                ReplaceNewProductPreview(new Bitmap(loaded));
+                _lblImageSelection.Text = "Rasm tanlandi";
             }
             catch
             {
-                _picNewProductImage.Image = null;
+                ReplaceNewProductPreview(CreateProductImagePlaceholder(UiTheme.Muted));
+                _lblImageSelection.Text = "Rasmni ochib bo'lmadi";
+            }
+        }
+
+        private void ReplaceNewProductPreview(Image image)
+        {
+            Image? previous = _picNewProductImage.Image;
+            _picNewProductImage.Image = image;
+            if (previous != null && !ReferenceEquals(previous, image))
+            {
+                previous.Dispose();
             }
         }
 
@@ -1293,7 +1750,7 @@ namespace SantexnikaSRM.Forms
             btnRemoveImage.FlatAppearance.BorderSize = 0;
 
             Image? currentPreview = ProductImageStore.TryLoadPreview(product.ImagePath, picImage.Width - 8, picImage.Height - 8);
-            picImage.Image = currentPreview;
+            picImage.Image = currentPreview ?? CreateProductImagePlaceholder(UiTheme.Muted, picImage.Width - 8);
 
             chkImage.CheckedChanged += (_, __) =>
             {
@@ -1305,7 +1762,8 @@ namespace SantexnikaSRM.Forms
                     selectedImageSourcePath = null;
                     removeImage = false;
                     imageTouched = false;
-                    picImage.Image = ProductImageStore.TryLoadPreview(product.ImagePath, picImage.Width - 8, picImage.Height - 8);
+                    picImage.Image = ProductImageStore.TryLoadPreview(product.ImagePath, picImage.Width - 8, picImage.Height - 8)
+                        ?? CreateProductImagePlaceholder(UiTheme.Muted, picImage.Width - 8);
                 }
             };
 
@@ -1331,7 +1789,7 @@ namespace SantexnikaSRM.Forms
                 }
                 catch
                 {
-                    picImage.Image = null;
+                    picImage.Image = CreateProductImagePlaceholder(UiTheme.Muted, picImage.Width - 8);
                 }
             };
 
@@ -1340,7 +1798,7 @@ namespace SantexnikaSRM.Forms
                 selectedImageSourcePath = null;
                 removeImage = true;
                 imageTouched = true;
-                picImage.Image = null;
+                picImage.Image = CreateProductImagePlaceholder(UiTheme.Muted, picImage.Width - 8);
             };
 
             StyleEditInput(txtName);
@@ -1755,7 +2213,7 @@ namespace SantexnikaSRM.Forms
             List<ProductGridRow> rows = products.Select(p => new ProductGridRow
             {
                 ProductId = p.Id,
-                PreviewImage = ProductImageStore.TryLoadPreview(p.ImagePath, 38, 38),
+                PreviewImage = ProductImageStore.TryLoadPreview(p.ImagePath, 38, 38) ?? GetGridProductImagePlaceholder(),
                 MahsulotNomi = p.Name,
                 Soni = p.QuantityUSD,
                 NarxiUSD = p.PurchasePriceUSD,
@@ -1765,7 +2223,28 @@ namespace SantexnikaSRM.Forms
             _gridSource.DataSource = rows;
             RestoreGridState(selectedProductId, firstVisibleRow);
 
-            _lblFooter.Text = $"Jami: {rows.Count} ta mahsulot ko'rsatilmoqda";
+            _lblFooter.Text = $"Jami: {rows.Count} ta mahsulot";
+            UpdateVisibleRange();
+        }
+
+        private void UpdateVisibleRange()
+        {
+            int rowCount = _grid.Rows.Count;
+            if (rowCount == 0)
+            {
+                _lblVisibleRange.Text = "0 ta ko'rsatilmoqda";
+                return;
+            }
+
+            int first = Math.Min(GetFirstVisibleRowIndex(), rowCount - 1);
+            int visibleCount = _grid.DisplayedRowCount(true);
+            if (visibleCount <= 0)
+            {
+                visibleCount = Math.Max(1, (_grid.ClientSize.Height - _grid.ColumnHeadersHeight) / Math.Max(1, _grid.RowTemplate.Height));
+            }
+
+            int last = Math.Min(rowCount, first + visibleCount);
+            _lblVisibleRange.Text = $"{first + 1}–{last} ko'rsatilmoqda";
         }
 
         private int? GetSelectedProductId()
@@ -1802,7 +2281,7 @@ namespace SantexnikaSRM.Forms
                 return;
             }
 
-            int rowToSelect = 0;
+            int rowToSelect = -1;
             if (selectedProductId.HasValue)
             {
                 for (int i = 0; i < _grid.Rows.Count; i++)
@@ -1816,6 +2295,7 @@ namespace SantexnikaSRM.Forms
             }
 
             _grid.ClearSelection();
+            _grid.CurrentCell = null;
             if (rowToSelect >= 0 && rowToSelect < _grid.Rows.Count)
             {
                 _grid.Rows[rowToSelect].Selected = true;
@@ -1867,6 +2347,13 @@ namespace SantexnikaSRM.Forms
             }
 
             string col = _grid.Columns[e.ColumnIndex].Name;
+            if ((col == "Soni" || col == "NarxiUSD" || col == "NarxiUZS")
+                && e.CellStyle is DataGridViewCellStyle cellStyle)
+            {
+                cellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+                cellStyle.Padding = new Padding(0);
+            }
+
             if (col == "NarxiUSD" && e.Value is double usd)
             {
                 e.Value = usd.ToString("N2", CultureInfo.InvariantCulture) + " $";
@@ -1881,25 +2368,28 @@ namespace SantexnikaSRM.Forms
 
         private void QuickFilter_DrawItem(object? sender, DrawItemEventArgs e)
         {
-            e.DrawBackground();
-            if (e.Index < 0 || sender is not ComboBox combo)
+            if (sender is not ComboBox combo)
             {
                 return;
             }
 
-            bool selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
-            Color bg = selected ? Color.FromArgb(226, 238, 255) : Color.FromArgb(247, 250, 255);
-            Color fg = Color.FromArgb(45, 60, 87);
-            using SolidBrush b = new SolidBrush(bg);
-            e.Graphics.FillRectangle(b, e.Bounds);
+            bool selected = e.Index >= 0 && (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+            Color background = combo.DroppedDown && selected
+                ? Color.FromArgb(237, 242, 248)
+                : Color.White;
+            using SolidBrush brush = new SolidBrush(background);
+            e.Graphics.FillRectangle(brush, e.Bounds);
+
+            string text = e.Index >= 0
+                ? combo.Items[e.Index]?.ToString() ?? string.Empty
+                : combo.Text;
             TextRenderer.DrawText(
                 e.Graphics,
-                combo.Items[e.Index]?.ToString() ?? string.Empty,
+                text,
                 combo.Font,
                 e.Bounds,
-                fg,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
-            e.DrawFocusRectangle();
+                combo.ForeColor,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         }
 
         private void Grid_MouseWheel(object? sender, MouseEventArgs e)
