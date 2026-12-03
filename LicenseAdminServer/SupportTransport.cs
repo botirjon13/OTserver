@@ -24,8 +24,8 @@ internal static class SupportTransport
             address = address.MapToIPv4();
         if (allowLoopback && IPAddress.IsLoopback(address))
             return true;
-        if (renderFreePublicOnly)
-            return !IPAddress.IsLoopback(address);
+        if (renderFreePublicOnly && IPAddress.IsLoopback(address))
+            return string.Equals(context.Request.Headers["X-Forwarded-Proto"].ToString(), "https", StringComparison.OrdinalIgnoreCase);
         return trustedProxies.Any(network => network.Contains(address)) &&
             string.Equals(context.Request.Headers["X-Forwarded-Proto"].ToString(), "https", StringComparison.OrdinalIgnoreCase);
     }

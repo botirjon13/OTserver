@@ -11,11 +11,14 @@ Assert(SupportTransport.IsSecure(remoteRequest, new[] { IPNetwork.Parse("192.0.2
     "Ishonchli vositachi sarlavhasi qabul qilinishi kerak.");
 Assert(SupportTransport.RenderFreePublicOnlyEnabled("true", "true", "web", "0.15"),
     "Render Free tartibi yoqilishi kerak.");
-Assert(SupportTransport.IsSecure(remoteRequest, Array.Empty<IPNetwork>(), false, true),
-    "Render Free ommaviy so'rovi qabul qilinishi kerak.");
-remoteRequest.Connection.RemoteIpAddress = IPAddress.Loopback;
 Assert(!SupportTransport.IsSecure(remoteRequest, Array.Empty<IPNetwork>(), false, true),
-    "Render Free mahalliy so'rovi HTTPS deb qabul qilinmasligi kerak.");
+    "Render Free tartibida noma'lum vositachi qabul qilinmasligi kerak.");
+remoteRequest.Connection.RemoteIpAddress = IPAddress.Loopback;
+Assert(SupportTransport.IsSecure(remoteRequest, Array.Empty<IPNetwork>(), false, true),
+    "Render Free mahalliy vositachisidan HTTPS qabul qilinishi kerak.");
+remoteRequest.Request.Headers["X-Forwarded-Proto"] = "http";
+Assert(!SupportTransport.IsSecure(remoteRequest, Array.Empty<IPNetwork>(), false, true),
+    "Render Free mahalliy vositachisidan HTTP rad etilishi kerak.");
 Assert(!SupportTransport.RenderFreePublicOnlyEnabled("true", "true", "web", "0.5"),
     "Boshqa tarifda Render Free tartibi rad etilishi kerak.");
 
