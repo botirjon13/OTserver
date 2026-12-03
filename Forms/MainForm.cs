@@ -399,8 +399,8 @@ namespace SantexnikaSRM.Forms
                 e.Graphics.DrawLine(separator, inset, 0, Math.Max(inset, _actionPanel.Width - inset), 0);
             };
 
-            SetupActionImageBox(_picLicenseAction, "Dastur haqida", Color.FromArgb(64, 120, 216), Color.FromArgb(52, 104, 194));
-            AddSidebarAction(_picLicenseAction, "Dastur haqida", ShowAboutDialog);
+            SetupActionImageBox(_picLicenseAction, "Qo'llab-quvvatlash", Color.FromArgb(64, 120, 216), Color.FromArgb(52, 104, 194));
+            AddSidebarAction(_picLicenseAction, "Qo'llab-quvvatlash", ShowAboutDialog);
 
             _picThemeAction.Size = new Size(28, 28);
             _picThemeAction.Margin = new Padding(2);
@@ -511,6 +511,11 @@ namespace SantexnikaSRM.Forms
                 LoadHomeDashboard();
                 _ = CheckForUpdatesAsync();
             };
+            FormClosing += (s, e) =>
+            {
+                if (_activePage is SettingsForm settings && !settings.ConfirmDiscardChanges())
+                    e.Cancel = true;
+            };
             FormClosed += (s, e) =>
             {
                 _headerWarningsTimer.Stop();
@@ -572,10 +577,8 @@ namespace SantexnikaSRM.Forms
 
             if (isAdmin)
             {
-                defs.Add(new TileDefinition("Foydalanuvchilar", "Rol va akkauntlar", "\uE716", Color.FromArgb(75, 88, 114), () => OpenPage(() => new UserManagementForm(_currentUser)), "pdf-nav-users.png", "BOSHQARUV"));
-                defs.Add(new TileDefinition("Backup / Restore", "Zaxira va tiklash", "\uE7F1", Color.FromArgb(75, 88, 114), () => OpenPage(() => new BackupRestoreForm(_currentUser)), "pdf-nav-backup.png", "BOSHQARUV"));
-                defs.Add(new TileDefinition("Chek Rekvizitlari", "Chek sozlamalari", "\uE8A5", Color.FromArgb(32, 129, 214), () => OpenPage(() => new FiscalSettingsForm(_currentUser)), "pdf-nav-receipt.png", "BOSHQARUV"));
-                defs.Add(new TileDefinition("Foiz va chegirmalar", "Chegirma sozlamalari", "%", Color.FromArgb(16, 161, 121), () => OpenPage(() => new PricingDiscountForm(_currentUser)), "pdf-nav-discounts.png", "BOSHQARUV"));
+                defs.Add(new TileDefinition("Boshqaruv", "Foydalanuvchilar va zaxira nusxalar", "\uE716", Color.FromArgb(75, 88, 114), () => OpenPage(() => new ManagementForm(_currentUser)), "pdf-nav-users.png", "BOSHQARUV"));
+                defs.Add(new TileDefinition("Sozlamalar", "Chek va narx sozlamalari", "\uE713", Color.FromArgb(32, 129, 214), () => OpenPage(() => new SettingsForm(_currentUser)), "pdf-nav-receipt.png", "BOSHQARUV"));
             }
 
             if (isSeller)
@@ -1693,6 +1696,8 @@ namespace SantexnikaSRM.Forms
         private void OpenPage(Func<Form> createPage)
         {
             ArgumentNullException.ThrowIfNull(createPage);
+            if (_activePage is SettingsForm settings && !settings.ConfirmDiscardChanges())
+                return;
 
             Form page = createPage();
             CloseActivePage();
@@ -1701,15 +1706,15 @@ namespace SantexnikaSRM.Forms
             page.TopLevel = false;
             page.FormBorderStyle = FormBorderStyle.None;
             page.StartPosition = FormStartPosition.Manual;
-            page.BackColor = UiTheme.BackgroundSecondary;
+            page.BackColor = page is CustomersForm or SaleForm or ReportForm or UserManagementForm or SettingsForm or ManagementForm or AboutPage ? Color.FromArgb(245, 247, 250) : UiTheme.BackgroundSecondary;
             page.Font = UiTheme.BodyFont;
             page.Location = Point.Empty;
 
             _activePage = page;
-            _body.Padding = page is SaleForm ? Padding.Empty : new Padding(28, 22, 28, 8);
+            _body.Padding = page is SaleForm or ExpenseForm or CustomersForm or ReportForm or UserManagementForm or SettingsForm or ManagementForm or AboutPage ? Padding.Empty : new Padding(28, 22, 28, 8);
             _body.AutoScroll = false;
             _homeContentPanel.Visible = false;
-            _lblFooter.Visible = false;
+            _lblFooter.Visible = page is ExpenseForm or CustomersForm or ReportForm or UserManagementForm or SettingsForm or ManagementForm or AboutPage;
             _pageHost.Visible = true;
             _pageHost.Controls.Add(page);
             _pageHost.Resize += PageHost_Resize;
@@ -1733,10 +1738,21 @@ namespace SantexnikaSRM.Forms
                 tile.Title.ForeColor = selected ? Color.White : Color.FromArgb(188, 200, 216);
                 tile.Card.Invalidate();
             }
+            if (_sidebarActionRows.TryGetValue(_picLicenseAction, out Panel? aboutRow))
+            {
+                bool selected = title == "Qo'llab-quvvatlash";
+                aboutRow.BackColor = selected ? Color.FromArgb(93, 95, 239) : Color.Transparent;
+                _sidebarActionLabels[_picLicenseAction].ForeColor = selected ? Color.White : Color.FromArgb(188, 200, 216);
+                _picLicenseAction.Image = BrandingAssets.TryLoadAssetImage(selected ? "pdf-nav-about-active.png" : "pdf-nav-about.png");
+                UpdateCardRegion(aboutRow);
+                aboutRow.Invalidate();
+            }
         }
 
         private void ShowHomePage()
         {
+            if (_activePage is SettingsForm settings && !settings.ConfirmDiscardChanges())
+                return;
             CloseActivePage();
             UpdateNavigationSelection("Bosh sahifa");
             LoadHomeDashboard();
@@ -1876,19 +1892,30 @@ namespace SantexnikaSRM.Forms
 
             Size hostSize = _pageHost.ClientSize;
             Size minimumSize = _activePage.MinimumSize;
-            int width = Math.Max(hostSize.Width, Math.Max(_activePagePreferredSize.Width, minimumSize.Width));
-            int height = Math.Max(hostSize.Height, Math.Max(_activePagePreferredSize.Height, minimumSize.Height));
+            bool compactPage = _activePage is ExpenseForm or CustomersForm or ReportForm or UserManagementForm or SettingsForm or ManagementForm or AboutPage;
+
+            int width = compactPage
+                ? hostSize.Width
+                : Math.Max(hostSize.Width, Math.Max(_activePagePreferredSize.Width, minimumSize.Width));
+            int height = compactPage
+                ? hostSize.Height
+                : Math.Max(hostSize.Height, Math.Max(_activePagePreferredSize.Height, minimumSize.Height));
 
             _activePage.Size = new Size(width, height);
-            _pageHost.AutoScrollMinSize = _activePage.Size;
+            _pageHost.AutoScroll = !compactPage;
+            _pageHost.AutoScrollMinSize = compactPage ? Size.Empty : _activePage.Size;
 
             Size availableSize = _pageHost.ClientSize;
             if (availableSize != hostSize)
             {
-                width = Math.Max(availableSize.Width, Math.Max(_activePagePreferredSize.Width, minimumSize.Width));
-                height = Math.Max(availableSize.Height, Math.Max(_activePagePreferredSize.Height, minimumSize.Height));
+                width = compactPage
+                    ? availableSize.Width
+                    : Math.Max(availableSize.Width, Math.Max(_activePagePreferredSize.Width, minimumSize.Width));
+                height = compactPage
+                    ? availableSize.Height
+                    : Math.Max(availableSize.Height, Math.Max(_activePagePreferredSize.Height, minimumSize.Height));
                 _activePage.Size = new Size(width, height);
-                _pageHost.AutoScrollMinSize = _activePage.Size;
+                _pageHost.AutoScrollMinSize = compactPage ? Size.Empty : _activePage.Size;
             }
         }
 
@@ -1977,8 +2004,10 @@ namespace SantexnikaSRM.Forms
 
             EventHandler click = (s, e) =>
             {
-                UpdateNavigationSelection(def.Title);
+                Form? previousPage = _activePage;
                 def.OnClick();
+                if (!ReferenceEquals(previousPage, _activePage) || _activePage == null)
+                    UpdateNavigationSelection(def.Title);
             };
             card.Click += click;
             iconBox.Click += click;
@@ -2167,7 +2196,7 @@ namespace SantexnikaSRM.Forms
             UpdateNavigationSelection(_selectedNavigationTitle);
             if (_activePage != null)
             {
-                _activePage.BackColor = UiTheme.BackgroundSecondary;
+                _activePage.BackColor = _activePage is CustomersForm or SaleForm or ReportForm or UserManagementForm or SettingsForm or ManagementForm or AboutPage ? Color.FromArgb(245, 247, 250) : UiTheme.BackgroundSecondary;
                 _activePage.ForeColor = UiTheme.Text;
             }
 
@@ -2224,67 +2253,10 @@ namespace SantexnikaSRM.Forms
 
         private void ShowAboutDialog()
         {
-            using var about = new Form
-            {
-                Text = "Dastur haqida",
-                StartPosition = FormStartPosition.CenterParent,
-                FormBorderStyle = FormBorderStyle.FixedDialog,
-                MaximizeBox = false,
-                MinimizeBox = false,
-                ClientSize = new Size(420, 190),
-                BackColor = Color.FromArgb(245, 247, 250),
-                Font = new Font(UiTheme.ResolveFontFamily("Bahnschrift"), 10f, FontStyle.Regular)
-            };
-
-            var title = new Label
-            {
-                Text = string.IsNullOrWhiteSpace(Application.ProductName) ? "OsonTrack SRM" : Application.ProductName,
-                Bounds = new Rectangle(24, 24, 372, 34),
-                Font = new Font(UiTheme.ResolveFontFamily("Bahnschrift SemiBold"), 17f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(26, 48, 82),
-                TextAlign = ContentAlignment.MiddleLeft
-            };
-            var version = new Label
-            {
-                Text = $"Versiya: {Application.ProductVersion}",
-                Bounds = new Rectangle(24, 66, 372, 26),
-                ForeColor = Color.FromArgb(70, 88, 116),
-                TextAlign = ContentAlignment.MiddleLeft
-            };
-            about.Controls.Add(title);
-            about.Controls.Add(version);
-
-            if (AuthorizationService.IsAdmin(_currentUser))
-            {
-                var licenseButton = new Button
-                {
-                    Text = "Litsenziya holati",
-                    Bounds = new Rectangle(24, 122, 176, 38),
-                    BackColor = Color.FromArgb(47, 111, 216),
-                    ForeColor = Color.White,
-                    FlatStyle = FlatStyle.Flat
-                };
-                licenseButton.FlatAppearance.BorderSize = 0;
-                licenseButton.Click += (_, __) =>
-                {
-                    using var licenseStatus = new LicenseStatusForm();
-                    licenseStatus.ShowDialog(about);
-                };
-                about.Controls.Add(licenseButton);
-            }
-
-            var closeButton = new Button
-            {
-                Text = "Yopish",
-                Bounds = new Rectangle(220, 122, 176, 38),
-                BackColor = Color.FromArgb(133, 149, 173),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat
-            };
-            closeButton.FlatAppearance.BorderSize = 0;
-            closeButton.Click += (_, __) => about.Close();
-            about.Controls.Add(closeButton);
-            about.ShowDialog(this);
+            Form? previousPage = _activePage;
+            OpenPage(() => new AboutPage(_currentUser));
+            if (!ReferenceEquals(previousPage, _activePage))
+                UpdateNavigationSelection("Qo'llab-quvvatlash");
         }
 
         private void AddSidebarAction(PictureBox icon, string labelText, Action activate, bool visible = true)
@@ -2319,6 +2291,8 @@ namespace SantexnikaSRM.Forms
             _sidebarActionVisibility.Add(icon, visible);
             row.Controls.Add(icon);
             row.Controls.Add(label);
+            if (icon == _picLicenseAction)
+                row.Resize += (_, __) => UpdateCardRegion(row);
             _actionsFlow.Controls.Add(row);
 
             icon.Click += (s, e) => activate();
