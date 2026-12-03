@@ -9,7 +9,7 @@ internal static class SupportTransport
             return false;
         return string.Equals(render, "true", StringComparison.OrdinalIgnoreCase) &&
             string.Equals(serviceType, "web", StringComparison.OrdinalIgnoreCase) &&
-            cpuCount == "0.1";
+            cpuCount == "0.15";
     }
 
     public static bool IsSecure(HttpContext context, IReadOnlyList<IPNetwork> trustedProxies,

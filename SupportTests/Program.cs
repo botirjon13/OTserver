@@ -9,7 +9,7 @@ Assert(!SupportTransport.IsSecure(remoteRequest, Array.Empty<IPNetwork>(), false
     "Ishonchsiz vositachi sarlavhasi qabul qilinmasligi kerak.");
 Assert(SupportTransport.IsSecure(remoteRequest, new[] { IPNetwork.Parse("192.0.2.12/32") }, false, false),
     "Ishonchli vositachi sarlavhasi qabul qilinishi kerak.");
-Assert(SupportTransport.RenderFreePublicOnlyEnabled("true", "true", "web", "0.1"),
+Assert(SupportTransport.RenderFreePublicOnlyEnabled("true", "true", "web", "0.15"),
     "Render Free tartibi yoqilishi kerak.");
 Assert(SupportTransport.IsSecure(remoteRequest, Array.Empty<IPNetwork>(), false, true),
     "Render Free ommaviy so'rovi qabul qilinishi kerak.");
