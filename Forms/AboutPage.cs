@@ -47,8 +47,24 @@ namespace SantexnikaSRM.Forms
             Label tab = TextLabel("ⓘ  Dastur haqida", 9, FontStyle.Bold);
             tab.ForeColor = Purple;
             var underline = new Panel { BackColor = Purple };
-            Label future = TextLabel("Qo'llab-quvvatlash    Yaqinda", 9);
+            Label future = TextLabel("Qo'llab-quvvatlash", 9);
             future.ForeColor = Muted;
+            future.Cursor = Cursors.Hand;
+            var supportPage = new SupportPage(user) { Visible = false };
+            Controls.Add(supportPage);
+            future.Click += async (_, __) =>
+            {
+                canvas.Visible = false;
+                supportPage.Visible = true;
+                supportPage.BringToFront();
+                await supportPage.LoadTicketsAsync();
+            };
+            supportPage.BackRequested += (_, __) =>
+            {
+                supportPage.Visible = false;
+                canvas.Visible = true;
+                canvas.BringToFront();
+            };
             var rule = new Panel { BackColor = Border };
 
             Panel brand = Card();
