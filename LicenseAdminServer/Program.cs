@@ -116,6 +116,10 @@ app.Use(async (context, next) =>
          context.Request.Path.StartsWithSegments("/admin/support")) &&
         !IsSecureSupportRequest(context, supportTrustedProxies, allowSupportHttpLoopback))
     {
+        if (renderFreePublicOnly)
+            app.Logger.LogWarning("Render Free so'rovi rad etildi: manzil mavjud={AddressPresent}, mahalliy={IsLoopback}.",
+                context.Connection.RemoteIpAddress is not null,
+                context.Connection.RemoteIpAddress is { } remote && IPAddress.IsLoopback(remote.IsIPv4MappedToIPv6 ? remote.MapToIPv4() : remote));
         context.Response.StatusCode = StatusCodes.Status400BadRequest;
         await context.Response.WriteAsync("Qo'llab-quvvatlash uchun himoyalangan HTTPS ulanishi va ishonchli vositachi sozlanishi kerak.");
         return;
