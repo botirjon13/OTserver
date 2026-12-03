@@ -43,7 +43,7 @@ bool renderFreePublicOnly = SupportTransport.RenderFreePublicOnlyEnabled(
     Environment.GetEnvironmentVariable("RENDER_SERVICE_TYPE"),
     Environment.GetEnvironmentVariable("RENDER_CPU_COUNT"));
 if (string.Equals(Environment.GetEnvironmentVariable("SUPPORT_RENDER_FREE_PUBLIC_ONLY"), "true", StringComparison.OrdinalIgnoreCase) && !renderFreePublicOnly)
-    Console.Error.WriteLine("SUPPORT_RENDER_FREE_PUBLIC_ONLY rad etildi: Render Free web xizmati aniqlanmadi.");
+    Console.Error.WriteLine($"SUPPORT_RENDER_FREE_PUBLIC_ONLY rad etildi: RENDER={Environment.GetEnvironmentVariable("RENDER")}, RENDER_SERVICE_TYPE={Environment.GetEnvironmentVariable("RENDER_SERVICE_TYPE")}, RENDER_CPU_COUNT={Environment.GetEnvironmentVariable("RENDER_CPU_COUNT")}.");
 if (IsProductionLikeEnvironment() &&
     (string.Equals(adminPass, "change-me", StringComparison.Ordinal) ||
      string.Equals(signingKey, "change-this-signing-key", StringComparison.Ordinal) ||
