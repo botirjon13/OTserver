@@ -26,6 +26,9 @@ namespace SantexnikaSRM.Forms
         private readonly Panel _content = new Panel();
         private readonly Panel _header = new Panel();
         private readonly TableLayoutPanel _main = new TableLayoutPanel();
+        private readonly Panel _recentTableHeader = new Panel();
+        private readonly Panel _recentBody = new Panel();
+        private readonly Panel _recentFooter = new Panel();
 
         public ExpenseForm(AppUser currentUser)
         {
@@ -42,50 +45,53 @@ namespace SantexnikaSRM.Forms
         private void InitializeComponent()
         {
             Text = "Yangi Rasxod Qo'shish";
-            Size = new Size(1460, 860);
-            MinimumSize = new Size(1200, 760);
+            Size = new Size(940, 620);
+            MinimumSize = new Size(940, 620);
             StartPosition = FormStartPosition.CenterParent;
             BackColor = SantexnikaSRM.Utils.UiTheme.Background;
-            Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift"), 11, FontStyle.Regular);
+            Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI"), 10, FontStyle.Regular);
             DoubleBuffered = true;
 
-            Panel canvas = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+            Panel canvas = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent, Padding = Padding.Empty };
             _content.BackColor = Color.Transparent;
 
-            _header.Height = 96;
+            _header.Height = 92;
             _header.BackColor = Color.Transparent;
             Label lblTitle = new Label
             {
-                Text = "Yangi Rasxod Qo'shish",
-                AutoSize = true,
+                Text = "Rasxodlar",
+                AutoSize = false,
                 Left = 0,
-                Top = 2,
-                Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift SemiBold"), 24, FontStyle.Bold),
+                Top = 28,
+                Height = 32,
+                Width = 360,
+                Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI Semibold"), 20, FontStyle.Bold),
                 ForeColor = SantexnikaSRM.Utils.UiTheme.Text
             };
             Label lblSubTitle = new Label
             {
-                Text = "Kundalik xarajatlarni ro'yxatga olish",
-                AutoSize = true,
-                Left = 2,
-                Top = 52,
-                Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift"), 15, FontStyle.Regular),
+                Text = "Do‘kon xarajatlarini kiriting va oxirgi yozuvlarni kuzating.",
+                AutoSize = false,
+                Left = 0,
+                Top = 62,
+                Height = 22,
+                Width = 600,
+                Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI"), 9, FontStyle.Regular),
                 ForeColor = SantexnikaSRM.Utils.UiTheme.Muted
             };
             _header.Controls.Add(lblTitle);
             _header.Controls.Add(lblSubTitle);
 
-            _main.Dock = DockStyle.Fill;
             _main.ColumnCount = 2;
             _main.RowCount = 1;
-            _main.Padding = new Padding(0, 12, 0, 0);
-            _main.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-            _main.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            _main.Padding = new Padding(0, 10, 0, 0);
+            _main.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 547f));
+            _main.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 
             Panel leftCard = BuildLeftCard();
             Panel rightCard = BuildRightCard();
-            leftCard.Margin = new Padding(0, 0, 10, 0);
-            rightCard.Margin = new Padding(10, 0, 0, 0);
+            leftCard.Margin = new Padding(0, 0, 20, 0);
+            rightCard.Margin = new Padding(1, 0, 1, 0);
 
             _main.Controls.Add(leftCard, 0, 0);
             _main.Controls.Add(rightCard, 1, 0);
@@ -102,14 +108,14 @@ namespace SantexnikaSRM.Forms
         private Panel BuildLeftCard()
         {
             Panel card = NewCard();
-            Panel titleBar = NewBar("Yangi Rasxod", Color.FromArgb(0, 104, 145), Color.FromArgb(0, 92, 130), "\uE710", "tile-expenses.png");
+            Panel titleBar = NewBar("Yangi rasxod", "\uE710", "Xarajat ma’lumotlarini kiriting.", "tile-expenses.png");
             titleBar.Dock = DockStyle.Top;
 
-            Panel body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(24, 18, 24, 24), BackColor = Color.White };
+            Panel body = new Panel { Dock = DockStyle.Fill, Padding = Padding.Empty, BackColor = Color.White };
 
-            Label lblDate = NewCaption("Sana:", 0, 26);
+            Label lblDate = NewCaption("Sana", 0, 18);
             Panel dateWrap = NewInputWrap();
-            dateWrap.SetBounds(0, 58, 100, 52);
+            dateWrap.SetBounds(0, 42, 100, 46);
             _dtDate.Format = DateTimePickerFormat.Custom;
             _dtDate.CustomFormat = "dd.MM.yyyy";
             _dtDate.Width = 1;
@@ -131,59 +137,119 @@ namespace SantexnikaSRM.Forms
             dateWrap.Click += (s, e) => ShowDatePopup(dateWrap);
             dateWrap.Controls.Add(_txtDateDisplay);
             dateWrap.Controls.Add(_dtDate);
+            Label dateIcon = NewInputIcon("\uE787");
+            dateIcon.Click += (s, e) => ShowDatePopup(dateWrap);
+            dateWrap.Controls.Add(dateIcon);
 
-            Label lblType = NewCaption("Turi (Masalan: Ijara, Ish haqi)", 0, 124);
+            Label lblType = NewCaption("Turi", 0, 104);
             Panel typeWrap = NewInputWrap();
-            typeWrap.SetBounds(0, 156, 100, 52);
+            typeWrap.SetBounds(0, 128, 100, 41);
             StyleInputBox(_txtType, "Rasxod turini kiriting");
             typeWrap.Controls.Add(_txtType);
+            Label lblTypeHint = new Label
+            {
+                AutoSize = false,
+                Height = 18,
+                Text = "Masalan: ijara, ish haqi",
+                Font = new Font(UiTheme.ResolveFontFamily("Segoe UI"), 8.5f, FontStyle.Regular),
+                ForeColor = Color.FromArgb(113, 128, 150),
+                BackColor = Color.Transparent,
+                TextAlign = ContentAlignment.MiddleLeft
+            };
 
-            Label lblDesc = NewCaption("Izoh (Ixtiyoriy)", 0, 222);
+            Label lblDesc = NewCaption("Izoh (ixtiyoriy)", 0, 216);
             Panel descWrap = NewInputWrap();
-            descWrap.SetBounds(0, 254, 100, 52);
+            descWrap.SetBounds(0, 240, 100, 91);
             StyleInputBox(_txtDesc, "Qo'shimcha ma'lumot");
+            _txtDesc.Multiline = true;
+            _txtDesc.ScrollBars = ScrollBars.None;
+            _txtDesc.Top = 13;
+            _txtDesc.Height = 67;
             descWrap.Controls.Add(_txtDesc);
 
-            Label lblAmount = NewCaption("Summa UZS", 0, 320);
+            Label lblAmount = NewCaption("Summa (UZS)", 0, 356);
             Panel amountWrap = NewInputWrap();
-            amountWrap.SetBounds(0, 352, 100, 52);
+            amountWrap.SetBounds(0, 380, 100, 43);
             StyleInputBox(_txtAmount, "0");
             _txtAmount.Text = "0";
+            Label currency = new Label
+            {
+                AutoSize = false,
+                Width = 42,
+                Height = 24,
+                Top = 9,
+                Text = "UZS",
+                TextAlign = ContentAlignment.MiddleRight,
+                Font = new Font(UiTheme.ResolveFontFamily("Segoe UI"), 9, FontStyle.Regular),
+                ForeColor = Color.FromArgb(101, 116, 138),
+                BackColor = Color.Transparent
+            };
+            currency.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            currency.Left = amountWrap.Width - 56;
+            amountWrap.Resize += (s, e) => currency.Left = amountWrap.ClientSize.Width - 56;
             amountWrap.Controls.Add(_txtAmount);
+            amountWrap.Controls.Add(currency);
 
-            Button btnSave = NewActionButton("SAQLASH", Color.FromArgb(0, 112, 156), Color.FromArgb(0, 98, 140));
-            btnSave.SetBounds(0, 428, 100, 58);
+            Button btnSave = NewActionButton("Saqlash", Color.FromArgb(91, 105, 204), Color.FromArgb(91, 105, 204));
+            btnSave.SetBounds(0, 452, 100, 44);
             btnSave.Click += SaveExpense_Click;
+
+            Label lblHint = new Label
+            {
+                AutoSize = false,
+                Height = 22,
+                Text = "Saqlangan rasxod o‘ngdagi ro‘yxatda ko‘rinadi.",
+                Font = new Font(UiTheme.ResolveFontFamily("Segoe UI"), 8.5f, FontStyle.Regular),
+                ForeColor = Color.FromArgb(113, 128, 150),
+                BackColor = Color.Transparent,
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+            Label hintIcon = new Label
+            {
+                AutoSize = false,
+                Width = 18,
+                Height = 22,
+                Text = "\uE946",
+                Font = UiTheme.IconFont(12),
+                ForeColor = Color.FromArgb(113, 128, 150),
+                BackColor = Color.Transparent,
+                TextAlign = ContentAlignment.MiddleCenter
+            };
 
             body.Controls.Add(lblDate);
             body.Controls.Add(dateWrap);
             body.Controls.Add(lblType);
             body.Controls.Add(typeWrap);
+            body.Controls.Add(lblTypeHint);
             body.Controls.Add(lblDesc);
             body.Controls.Add(descWrap);
             body.Controls.Add(lblAmount);
             body.Controls.Add(amountWrap);
             body.Controls.Add(btnSave);
+            body.Controls.Add(hintIcon);
+            body.Controls.Add(lblHint);
 
             Action applyLeftLayout = () =>
             {
-                int contentWidth = Math.Min(460, body.ClientSize.Width - 12);
-                int left = (body.ClientSize.Width - contentWidth) / 2;
-
-                lblDate.Left = left;
-                lblType.Left = left;
-                lblDesc.Left = left;
-                lblAmount.Left = left;
-
-                dateWrap.SetBounds(left, 58, contentWidth, 52);
-                _txtDateDisplay.Width = dateWrap.Width - 22;
-                typeWrap.SetBounds(left, 156, contentWidth, 52);
+                int contentWidth = Math.Min(487, body.ClientSize.Width - 40);
+                int left = 20;
+                lblDate.SetBounds(left, 18, contentWidth, 20);
+                dateWrap.SetBounds(left, 42, contentWidth, 41);
+                dateIcon.Left = dateWrap.ClientSize.Width - dateIcon.Width - 12;
+                _txtDateDisplay.Width = dateWrap.Width - 58;
+                lblType.SetBounds(left, 104, contentWidth, 20);
+                typeWrap.SetBounds(left, 128, contentWidth, 41);
                 _txtType.Width = typeWrap.Width - 22;
-                descWrap.SetBounds(left, 254, contentWidth, 52);
+                lblTypeHint.SetBounds(left, 178, contentWidth, 18);
+                lblDesc.SetBounds(left, 216, contentWidth, 20);
+                descWrap.SetBounds(left, 240, contentWidth, 91);
                 _txtDesc.Width = descWrap.Width - 22;
-                amountWrap.SetBounds(left, 352, contentWidth, 52);
-                _txtAmount.Width = amountWrap.Width - 22;
-                btnSave.SetBounds(left, 428, contentWidth, 58);
+                lblAmount.SetBounds(left, 356, contentWidth, 20);
+                amountWrap.SetBounds(left, 380, contentWidth, 43);
+                _txtAmount.Width = amountWrap.Width - 76;
+                btnSave.SetBounds(left, 452, contentWidth, 44);
+                hintIcon.SetBounds(left, 522, 18, 22);
+                lblHint.SetBounds(left + 24, 522, contentWidth - 24, 22);
             };
             body.Resize += (s, e) => applyLeftLayout();
             body.SizeChanged += (s, e) => applyLeftLayout();
@@ -197,12 +263,69 @@ namespace SantexnikaSRM.Forms
         private Panel BuildRightCard()
         {
             Panel card = NewCard();
-            Panel titleBar = NewBar("Oxirgi Rasxodlar", Color.FromArgb(34, 58, 90), Color.FromArgb(28, 50, 80), "\uE9D2", "tile-expenses.png");
+            Panel titleBar = NewBar("Oxirgi rasxodlar", "\uE9D2", "So‘nggi kiritilgan xarajatlar", "tile-expenses.png");
             titleBar.Dock = DockStyle.Top;
 
-            Panel body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(24, 18, 24, 24), BackColor = Color.White };
+            Panel body = _recentBody;
+            body.Dock = DockStyle.Fill;
+            body.BackColor = Color.White;
 
-            _recentList.Dock = DockStyle.Fill;
+            _recentTableHeader.Height = 28;
+            _recentTableHeader.BackColor = Color.FromArgb(248, 250, 252);
+            _recentTableHeader.Paint += (s, e) =>
+            {
+                using Pen border = new Pen(Color.FromArgb(232, 237, 244), 1f);
+                e.Graphics.DrawLine(border, 0, _recentTableHeader.Height - 1, _recentTableHeader.Width, _recentTableHeader.Height - 1);
+            };
+            _recentTableHeader.Controls.Add(NewTableHeaderLabel("Sana", 0));
+            _recentTableHeader.Controls.Add(NewTableHeaderLabel("Turi", 118));
+            _recentTableHeader.Controls.Add(NewTableHeaderLabel("Izoh", 260));
+            _recentTableHeader.Resize += (_, __) =>
+            {
+                foreach (Control control in _recentTableHeader.Controls)
+                {
+                    if (control is Label label)
+                    {
+                        if (label.Name == "Sana") label.SetBounds(16, 0, 92, 28);
+                        else if (label.Name == "Turi") label.SetBounds(118, 0, 132, 28);
+                        else if (label.Name == "Izoh") label.SetBounds(260, 0, Math.Max(80, _recentTableHeader.Width - 400), 28);
+                    }
+                }
+            };
+
+            Label sumHeader = NewTableHeaderLabel("Summa (UZS)", 0);
+            sumHeader.Name = "Summa";
+            sumHeader.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            sumHeader.TextAlign = ContentAlignment.MiddleRight;
+            _recentTableHeader.Controls.Add(sumHeader);
+            _recentTableHeader.Resize += (_, __) =>
+            {
+                sumHeader.SetBounds(Math.Max(300, _recentTableHeader.Width - 120), 0, 108, 28);
+            };
+
+            Panel footer = _recentFooter;
+            footer.SetBounds(0, 0, 0, 64);
+            footer.BackColor = Color.White;
+            footer.Paint += (s, e) =>
+            {
+                using Pen border = new Pen(Color.FromArgb(235, 239, 244), 1f);
+                e.Graphics.DrawLine(border, 0, 0, footer.Width, 0);
+            };
+
+            Label lblCount = new Label
+            {
+                Dock = DockStyle.Fill,
+                Text = "Jami: 0 ta yozuv",
+                TextAlign = ContentAlignment.MiddleLeft,
+                Padding = new Padding(0, 4, 0, 0),
+                Font = new Font(UiTheme.ResolveFontFamily("Segoe UI"), 9, FontStyle.Regular),
+                ForeColor = Color.FromArgb(113, 128, 150),
+                BackColor = Color.Transparent,
+                Name = "lblExpenseCount"
+            };
+            footer.Controls.Add(lblCount);
+
+            _recentList.Dock = DockStyle.None;
             _recentList.FlowDirection = FlowDirection.TopDown;
             _recentList.WrapContents = false;
             _recentList.AutoScroll = true;
@@ -212,6 +335,10 @@ namespace SantexnikaSRM.Forms
             _recentList.SizeChanged += (s, e) => ResizeRecentCards();
 
             body.Controls.Add(_recentList);
+            body.Controls.Add(_recentTableHeader);
+            body.Controls.Add(footer);
+            body.Resize += (s, e) => ArrangeRecentList(footer);
+            ArrangeRecentList(footer);
             card.Controls.Add(body);
             card.Controls.Add(titleBar);
             return card;
@@ -270,15 +397,9 @@ namespace SantexnikaSRM.Forms
             List<Expense> recent = _service.GetLatest(10, _currentUser);
             if (recent.Count == 0)
             {
-                Label empty = new Label
-                {
-                    Dock = DockStyle.Top,
-                    Height = 220,
-                    TextAlign = ContentAlignment.MiddleCenter,
-                    Text = "Rasxodlar mavjud emas",
-                    ForeColor = Color.FromArgb(134, 147, 167),
-                    Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift"), 12, FontStyle.Regular)
-                };
+                Panel empty = BuildEmptyExpensesState();
+                empty.Margin = Padding.Empty;
+                empty.Tag = "empty";
                 _recentList.Controls.Add(empty);
             }
             else
@@ -289,8 +410,107 @@ namespace SantexnikaSRM.Forms
                 }
             }
 
+            _recentTableHeader.Visible = recent.Count == 0;
+            ArrangeRecentList(_recentFooter);
+            Label? lblCount = FindExpenseCountLabel();
+            if (lblCount != null)
+            {
+                lblCount.Text = $"Jami: {recent.Count} ta yozuv";
+            }
+
             _recentList.ResumeLayout();
             ResizeRecentCards();
+        }
+
+        private Label? FindExpenseCountLabel()
+        {
+            foreach (Control control in Controls)
+            {
+                Label? result = FindExpenseCountLabel(control);
+                if (result != null)
+                {
+                    return result;
+                }
+            }
+            return null;
+        }
+
+        private static Label? FindExpenseCountLabel(Control parent)
+        {
+            foreach (Control control in parent.Controls)
+            {
+                if (control is Label label && label.Name == "lblExpenseCount")
+                {
+                    return label;
+                }
+
+                Label? nested = FindExpenseCountLabel(control);
+                if (nested != null)
+                {
+                    return nested;
+                }
+            }
+            return null;
+        }
+
+        private Panel BuildEmptyExpensesState()
+        {
+            Panel state = new Panel
+            {
+                BackColor = Color.White,
+                Padding = Padding.Empty
+            };
+
+            Label icon = new Label
+            {
+                AutoSize = false,
+                Size = new Size(64, 64),
+                Text = "\uE9D2",
+                Font = UiTheme.IconFont(32),
+                ForeColor = Color.FromArgb(126, 143, 169),
+                BackColor = Color.FromArgb(244, 246, 250),
+                TextAlign = ContentAlignment.MiddleCenter
+            };
+            icon.Resize += (_, __) =>
+            {
+                icon.Region = new Region(RoundedRect(new Rectangle(0, 0, icon.Width, icon.Height), 14));
+            };
+
+            Label title = new Label
+            {
+                AutoSize = false,
+                Height = 30,
+                Text = "Hali rasxod kiritilmagan",
+                TextAlign = ContentAlignment.MiddleCenter,
+                Font = new Font(UiTheme.ResolveFontFamily("Segoe UI Semibold"), 13, FontStyle.Bold),
+                ForeColor = Color.FromArgb(42, 58, 84),
+                BackColor = Color.Transparent
+            };
+
+            Label hint = new Label
+            {
+                AutoSize = false,
+                Height = 22,
+                Text = "Yangi rasxod saqlangach, ma’lumotlar shu yerda ko‘rinadi.",
+                TextAlign = ContentAlignment.MiddleCenter,
+                Font = new Font(UiTheme.ResolveFontFamily("Segoe UI"), 9, FontStyle.Regular),
+                ForeColor = Color.FromArgb(113, 128, 150),
+                BackColor = Color.Transparent
+            };
+
+            state.Controls.Add(icon);
+            state.Controls.Add(title);
+            state.Controls.Add(hint);
+            state.Resize += (_, __) =>
+            {
+                int totalHeight = 64 + 10 + 30 + 4 + 22;
+                int top = Math.Max(20, (state.ClientSize.Height - totalHeight) / 2);
+                icon.SetBounds((state.ClientSize.Width - 64) / 2, top, 64, 64);
+                title.SetBounds(0, icon.Bottom + 10, state.ClientSize.Width, 30);
+                hint.SetBounds(0, title.Bottom + 4, state.ClientSize.Width, 22);
+            };
+
+            return state;
         }
 
         private Control BuildRecentExpenseCard(Expense item)
@@ -298,9 +518,9 @@ namespace SantexnikaSRM.Forms
             Panel panel = new Panel
             {
                 Width = Math.Max(380, _recentList.ClientSize.Width - 6),
-                Height = 142,
-                Margin = new Padding(0, 0, 0, 14),
-                BackColor = Color.White
+                Height = 147,
+                Margin = new Padding(0, 0, 0, 17),
+                BackColor = Color.FromArgb(250, 252, 255)
             };
             panel.Paint += (s, e) =>
             {
@@ -308,7 +528,7 @@ namespace SantexnikaSRM.Forms
                 e.Graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
                 Rectangle drawBounds = new Rectangle(1, 1, Math.Max(1, panel.Width - 3), Math.Max(1, panel.Height - 3));
                 using SolidBrush fill = new SolidBrush(Color.FromArgb(250, 252, 255));
-                using Pen border = new Pen(SantexnikaSRM.Utils.UiTheme.Border, 1.2f)
+                using Pen border = new Pen(Color.FromArgb(228, 233, 240), 1f)
                 {
                     LineJoin = LineJoin.Round
                 };
@@ -322,10 +542,10 @@ namespace SantexnikaSRM.Forms
             {
                 AutoSize = false,
                 Left = 16,
-                Top = 18,
-                Height = 30,
+                Top = 14,
+                Height = 24,
                 Text = item.Type,
-                Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift SemiBold"), 15, FontStyle.Bold),
+                Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI Semibold"), 11, FontStyle.Bold),
                 ForeColor = Color.FromArgb(44, 57, 76),
                 BackColor = Color.Transparent,
                 TextAlign = ContentAlignment.MiddleLeft,
@@ -335,11 +555,11 @@ namespace SantexnikaSRM.Forms
             Label lblDate = new Label
             {
                 AutoSize = false,
-                Top = 22,
-                Height = 22,
-                Width = 92,
-                Text = item.Date.ToString("yyyy-MM-dd"),
-                Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift"), 10, FontStyle.Regular),
+                Top = 42,
+                Height = 18,
+                Width = 220,
+                Text = item.Date.ToString("dd.MM.yyyy"),
+                Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI"), 9, FontStyle.Regular),
                 ForeColor = Color.FromArgb(122, 135, 156),
                 BackColor = Color.Transparent,
                 TextAlign = ContentAlignment.MiddleLeft
@@ -348,11 +568,11 @@ namespace SantexnikaSRM.Forms
             Label lblDesc = new Label
             {
                 Left = 16,
-                Top = 54,
+                Top = 64,
                 Width = panel.Width - 32,
                 Height = 24,
                 Text = string.IsNullOrWhiteSpace(item.Description) ? "-" : item.Description,
-                Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift"), 12, FontStyle.Regular),
+                Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI"), 9, FontStyle.Regular),
                 ForeColor = Color.FromArgb(85, 100, 121),
                 BackColor = Color.Transparent
             };
@@ -360,24 +580,40 @@ namespace SantexnikaSRM.Forms
             Panel divider = new Panel
             {
                 Left = 16,
-                Top = 84,
+                Top = 95,
                 Width = panel.Width - 32,
                 Height = 1,
                 BackColor = Color.FromArgb(226, 233, 243)
             };
 
-            Label lblAmount = new Label
+            Label lblAmountCaption = new Label
             {
-                AutoSize = true,
-                Top = 96,
-                Text = $"{item.AmountUZS:N0} UZS",
-                Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift SemiBold"), 16, FontStyle.Bold),
-                ForeColor = Color.FromArgb(190, 40, 52),
-                BackColor = Color.Transparent
+                AutoSize = false,
+                Left = 16,
+                Top = 106,
+                Width = 180,
+                Height = 24,
+                Text = "Summa",
+                Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI"), 9, FontStyle.Regular),
+                ForeColor = Color.FromArgb(101, 116, 138),
+                BackColor = Color.Transparent,
+                TextAlign = ContentAlignment.MiddleLeft
             };
 
-            Button btnEdit = NewMiniButton("Tahrirlash", Color.FromArgb(0, 112, 156), Color.FromArgb(0, 98, 140));
-            Button btnDelete = NewMiniButton("O'chirish", Color.FromArgb(190, 40, 52), Color.FromArgb(176, 34, 46));
+            Label lblAmount = new Label
+            {
+                AutoSize = false,
+                Top = 104,
+                Height = 26,
+                Text = $"{item.AmountUZS:N0} UZS",
+                Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI Semibold"), 13, FontStyle.Bold),
+                ForeColor = Color.FromArgb(190, 40, 52),
+                BackColor = Color.Transparent,
+                TextAlign = ContentAlignment.MiddleRight
+            };
+
+            Button btnEdit = NewMiniButton("Tahrirlash", Color.FromArgb(242, 244, 255), Color.FromArgb(242, 244, 255));
+            Button btnDelete = NewMiniButton("O'chirish", Color.FromArgb(255, 241, 241), Color.FromArgb(255, 241, 241));
 
             btnEdit.Click += (s, e) =>
             {
@@ -425,6 +661,7 @@ namespace SantexnikaSRM.Forms
             panel.Controls.Add(lblDate);
             panel.Controls.Add(lblDesc);
             panel.Controls.Add(divider);
+            panel.Controls.Add(lblAmountCaption);
             panel.Controls.Add(lblAmount);
             panel.Controls.Add(btnEdit);
             panel.Controls.Add(btnDelete);
@@ -433,50 +670,55 @@ namespace SantexnikaSRM.Forms
             {
                 lblDesc.Width = panel.Width - 32;
                 divider.Width = panel.Width - 32;
-                int right = panel.Width - 16;
-                btnDelete.SetBounds(right - 98, 12, 98, 30);
-                btnEdit.SetBounds(btnDelete.Left - 8 - 98, 12, 98, 30);
-                int dateLeft = btnEdit.Left - 8 - lblDate.Width;
-                lblDate.Left = Math.Max(16, dateLeft);
-                int typeWidth = Math.Max(120, lblDate.Left - 10 - 16);
-                lblType.SetBounds(16, 18, typeWidth, 30);
-                lblAmount.Left = panel.Width - lblAmount.Width - 16;
+                int deleteLeft = panel.Width - 16 - 110;
+                btnDelete.SetBounds(deleteLeft, 16, 110, 32);
+                btnEdit.SetBounds(deleteLeft - 10 - 111, 16, 111, 32);
+                lblType.SetBounds(16, 14, Math.Max(120, btnEdit.Left - 28), 24);
+                lblDate.SetBounds(16, 42, Math.Max(120, btnEdit.Left - 28), 18);
+                lblDesc.SetBounds(16, 64, panel.Width - 32, 24);
+                divider.SetBounds(16, 95, panel.Width - 32, 1);
+                lblAmountCaption.SetBounds(16, 106, 180, 24);
+                lblAmount.SetBounds(200, 104, panel.Width - 216, 26);
             };
-            {
-                int right = panel.Width - 16;
-                btnDelete.SetBounds(right - 98, 12, 98, 30);
-                btnEdit.SetBounds(btnDelete.Left - 8 - 98, 12, 98, 30);
-                int dateLeft = btnEdit.Left - 8 - lblDate.Width;
-                lblDate.Left = Math.Max(16, dateLeft);
-                int typeWidth = Math.Max(120, lblDate.Left - 10 - 16);
-                lblType.SetBounds(16, 18, typeWidth, 30);
-            }
-            lblAmount.Left = panel.Width - lblAmount.Width - 16;
+            panel.PerformLayout();
 
             return panel;
         }
 
         private void ArrangeLayout(Panel canvas)
         {
-            int targetWidth = Math.Min(1080, canvas.ClientSize.Width - 72);
+            int targetWidth = Math.Max(700, canvas.ClientSize.Width - 56);
             int x = (canvas.ClientSize.Width - targetWidth) / 2;
-            int y = 18;
-            int h = Math.Max(620, canvas.ClientSize.Height - 34);
-            _content.SetBounds(Math.Max(12, x), y, targetWidth, h);
-            _header.SetBounds(0, 0, _content.Width, 96);
-            _main.SetBounds(0, 96, _content.Width, _content.Height - 96);
+            int contentHeight = Math.Max(620, canvas.ClientSize.Height - 29);
+            _content.SetBounds(x, 10, targetWidth, contentHeight);
+            _header.SetBounds(0, 0, _content.Width, 92);
+            _main.SetBounds(0, 92, _content.Width, _content.Height - 92);
         }
 
         private void ResizeRecentCards()
         {
-            int width = Math.Max(380, _recentList.ClientSize.Width - 4);
+            int width = Math.Max(0, _recentList.ClientSize.Width - 2);
             foreach (Control c in _recentList.Controls)
             {
                 if (c is Panel p)
                 {
                     p.Width = width;
+                    if (Equals(p.Tag, "empty"))
+                    {
+                        p.Height = _recentList.ClientSize.Height;
+                    }
                 }
             }
+        }
+
+        private void ArrangeRecentList(Panel footer)
+        {
+            int width = Math.Max(0, _recentBody.ClientSize.Width - 40);
+            int top = _recentTableHeader.Visible ? 36 : 8;
+            _recentTableHeader.SetBounds(20, 8, width, 28);
+            _recentList.SetBounds(20, top, width, Math.Max(0, _recentBody.ClientSize.Height - top - 64));
+            footer.SetBounds(20, Math.Max(0, _recentBody.ClientSize.Height - 64), width, 64);
+            ResizeRecentCards();
         }
 
         private static void StyleInputBox(TextBox txt, string placeholder)
@@ -499,8 +741,42 @@ namespace SantexnikaSRM.Forms
                 Left = left,
                 Top = top,
                 AutoSize = true,
-                Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift SemiBold"), 14, FontStyle.Bold),
+                Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI Semibold"), 11, FontStyle.Bold),
                 ForeColor = Color.FromArgb(60, 75, 96)
+            };
+        }
+
+        private static Label NewInputIcon(string glyph)
+        {
+            return new Label
+            {
+                AutoSize = false,
+                Width = 24,
+                Height = 24,
+                Top = 8,
+                Text = glyph,
+                Font = UiTheme.IconFont(14),
+                ForeColor = Color.FromArgb(113, 128, 150),
+                BackColor = Color.Transparent,
+                TextAlign = ContentAlignment.MiddleCenter,
+                Cursor = Cursors.Hand
+            };
+        }
+
+        private static Label NewTableHeaderLabel(string text, int left)
+        {
+            return new Label
+            {
+                Name = text,
+                Text = text,
+                Left = left,
+                Top = 0,
+                Width = text == "Summa (UZS)" ? 108 : 110,
+                Height = 28,
+                TextAlign = text == "Summa (UZS)" ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft,
+                Font = new Font(UiTheme.ResolveFontFamily("Segoe UI"), 8.5f, FontStyle.Regular),
+                ForeColor = Color.FromArgb(113, 128, 150),
+                BackColor = Color.Transparent
             };
         }
 
@@ -525,60 +801,55 @@ namespace SantexnikaSRM.Forms
             return panel;
         }
 
-        private static Panel NewBar(string text, Color c1, Color c2, string glyph, string? iconImageFile = null)
+        private static Panel NewBar(string titleText, string glyph, string subtitle, string iconAsset)
         {
-            Panel bar = new Panel { Height = 56 };
+            Panel bar = new Panel { Height = 80, BackColor = Color.White };
             bar.Paint += (s, e) =>
             {
-                using LinearGradientBrush brush = new LinearGradientBrush(bar.ClientRectangle, c1, c2, 0f);
-                e.Graphics.FillRectangle(brush, bar.ClientRectangle);
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using Pen border = new Pen(Color.FromArgb(235, 239, 244), 1f);
+                e.Graphics.DrawLine(border, 0, bar.Height - 1, bar.Width, bar.Height - 1);
             };
 
-            Image? iconImage = string.IsNullOrWhiteSpace(iconImageFile) ? null : BrandingAssets.TryLoadAssetImage(iconImageFile);
-            Control icon;
-            if (iconImage != null)
+            Label icon = new Label
             {
-                icon = new PictureBox
-                {
-                    Width = 20,
-                    Height = 20,
-                    Left = 20,
-                    Top = 18,
-                    BackColor = Color.Transparent,
-                    SizeMode = PictureBoxSizeMode.Zoom,
-                    Image = iconImage
-                };
-            }
-            else
-            {
-                icon = new Label
-                {
-                    Text = glyph,
-                    Font = UiTheme.IconFont(14),
-                    ForeColor = Color.White,
-                    AutoSize = false,
-                    Width = 20,
-                    Height = 20,
-                    Left = 20,
-                    Top = 18,
-                    TextAlign = ContentAlignment.MiddleCenter,
-                    BackColor = Color.Transparent
-                };
-            }
+            Text = glyph,
+            Font = UiTheme.IconFont(16),
+            ForeColor = Color.FromArgb(91, 105, 204),
+            AutoSize = false,
+            Width = 22,
+            Height = 24,
+            Left = 20,
+            Top = 20,
+            TextAlign = ContentAlignment.MiddleCenter,
+            BackColor = Color.Transparent
+            };
 
             Label title = new Label
             {
-                Text = text,
+                Text = titleText,
                 AutoSize = true,
-                Left = 54,
+                Left = 52,
                 Top = 16,
-                Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift SemiBold"), 16, FontStyle.Bold),
-                ForeColor = Color.White,
+                Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI Semibold"), 12, FontStyle.Bold),
+                ForeColor = Color.FromArgb(42, 58, 84),
+                BackColor = Color.Transparent
+            };
+
+            Label description = new Label
+            {
+                Text = subtitle,
+                AutoSize = true,
+                Left = 20,
+                Top = 48,
+                Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI"), 8.5f, FontStyle.Regular),
+                ForeColor = Color.FromArgb(113, 128, 150),
                 BackColor = Color.Transparent
             };
 
             bar.Controls.Add(icon);
             bar.Controls.Add(title);
+            bar.Controls.Add(description);
             return bar;
         }
 
@@ -668,7 +939,19 @@ namespace SantexnikaSRM.Forms
                 using LinearGradientBrush brush = new LinearGradientBrush(b.ClientRectangle, c1, c2, 0f);
                 using GraphicsPath path = RoundedRect(b.ClientRectangle, 8);
                 e.Graphics.FillPath(brush, path);
-                TextRenderer.DrawText(e.Graphics, b.Text, b.Font, b.ClientRectangle, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                int textWidth = TextRenderer.MeasureText(b.Text, b.Font).Width;
+                int groupWidth = textWidth + 26;
+                int groupLeft = (b.ClientSize.Width - groupWidth) / 2;
+                Rectangle iconBounds = new Rectangle(groupLeft, (b.ClientSize.Height - 14) / 2, 14, 14);
+                using Pen iconPen = new Pen(b.ForeColor, 1.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                e.Graphics.DrawRectangle(iconPen, iconBounds.X + 1, iconBounds.Y + 1, 11, 12);
+                e.Graphics.DrawLine(iconPen, iconBounds.X + 2, iconBounds.Y + 1, iconBounds.X + 9, iconBounds.Y + 1);
+                e.Graphics.DrawLine(iconPen, iconBounds.X + 8, iconBounds.Y + 1, iconBounds.X + 12, iconBounds.Y + 5);
+                e.Graphics.DrawLine(iconPen, iconBounds.X + 4, iconBounds.Y + 8, iconBounds.X + 10, iconBounds.Y + 8);
+                e.Graphics.DrawLine(iconPen, iconBounds.X + 4, iconBounds.Y + 8, iconBounds.X + 4, iconBounds.Y + 12);
+                e.Graphics.DrawLine(iconPen, iconBounds.X + 10, iconBounds.Y + 8, iconBounds.X + 10, iconBounds.Y + 12);
+                Rectangle textBounds = new Rectangle(groupLeft + 22, 0, textWidth + 4, b.ClientSize.Height);
+                TextRenderer.DrawText(e.Graphics, b.Text, b.Font, textBounds, b.ForeColor, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
             };
             b.Resize += (s, e) => b.Region = new Region(RoundedRect(new Rectangle(0, 0, Math.Max(1, b.Width), Math.Max(1, b.Height)), 8));
             return b;
@@ -681,17 +964,38 @@ namespace SantexnikaSRM.Forms
                 Text = text,
                 FlatStyle = FlatStyle.Flat,
                 FlatAppearance = { BorderSize = 0 },
-                Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift SemiBold"), 10.5f, FontStyle.Bold),
-                ForeColor = Color.White,
+                Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI"), 8.5f, FontStyle.Regular),
+                ForeColor = text == "Tahrirlash" ? Color.FromArgb(91, 105, 204) : Color.FromArgb(190, 40, 52),
                 Cursor = Cursors.Hand
             };
             b.Paint += (s, e) =>
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                e.Graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
                 using LinearGradientBrush brush = new LinearGradientBrush(b.ClientRectangle, c1, c2, 0f);
                 using GraphicsPath path = RoundedRect(b.ClientRectangle, 8);
                 e.Graphics.FillPath(brush, path);
-                TextRenderer.DrawText(e.Graphics, b.Text, b.Font, b.ClientRectangle, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+
+                int iconX = 12;
+                int iconY = b.Height / 2;
+                using Pen iconPen = new Pen(b.ForeColor, 1.2f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                if (text == "Tahrirlash")
+                {
+                    e.Graphics.DrawLine(iconPen, iconX, iconY + 4, iconX + 8, iconY - 4);
+                    e.Graphics.DrawLine(iconPen, iconX + 6, iconY - 6, iconX + 10, iconY - 2);
+                    e.Graphics.DrawLine(iconPen, iconX + 1, iconY + 5, iconX + 5, iconY + 5);
+                }
+                else
+                {
+                    e.Graphics.DrawRectangle(iconPen, iconX + 1, iconY - 3, 7, 8);
+                    e.Graphics.DrawLine(iconPen, iconX, iconY - 4, iconX + 9, iconY - 4);
+                    e.Graphics.DrawLine(iconPen, iconX + 3, iconY - 6, iconX + 6, iconY - 6);
+                    e.Graphics.DrawLine(iconPen, iconX + 4, iconY - 1, iconX + 4, iconY + 3);
+                }
+
+                Rectangle textBounds = new Rectangle(iconX + 12, 0, b.Width - iconX - 12, b.Height);
+                TextRenderer.DrawText(e.Graphics, b.Text, b.Font, textBounds, b.ForeColor,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
             };
             b.Resize += (s, e) => b.Region = new Region(RoundedRect(new Rectangle(0, 0, Math.Max(1, b.Width), Math.Max(1, b.Height)), 8));
             return b;
@@ -820,6 +1124,3 @@ namespace SantexnikaSRM.Forms
         }
     }
 }
-
-
-

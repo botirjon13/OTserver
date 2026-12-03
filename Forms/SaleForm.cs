@@ -55,6 +55,7 @@ namespace SantexnikaSRM.Forms
         private readonly Label _lblAutoFillState = new Label();
         private readonly Panel _pnlAutoFillIndicator = new Panel();
         private readonly PictureBox _picSelectedProductPreview = new PictureBox();
+        private readonly Label _lblSelectedProductName = new Label();
         private readonly Label _lblSelectedProductPreviewHint = new Label();
         private readonly DataGridView _gridBasket = new DataGridView();
         private Button _btnRemoveSelected = new Button();
@@ -63,7 +64,7 @@ namespace SantexnikaSRM.Forms
         private Panel? _selectedPreviewCard;
         private readonly Label _lblBasketCount = new Label();
         private readonly Panel _discountCard = new Panel();
-        private readonly ComboBox _cmbDiscountType = new ComboBox();
+        private int _selectedDiscountType;
         private readonly TextBox _txtDiscountValue = new TextBox();
         private double _suggestedMarkupPercent = 20;
         private bool _autoFillSuggestedPrice = true;
@@ -72,6 +73,7 @@ namespace SantexnikaSRM.Forms
         private double _activeDiscountValue;
         private Action? _applyRightLayout;
         private Action? _applyLeftLayout;
+        private Action? _updateDiscountChoices;
         private readonly Dictionary<int, string> _productNameById = new Dictionary<int, string>();
 
         public SaleForm(AppUser currentUser)
@@ -101,7 +103,7 @@ namespace SantexnikaSRM.Forms
             Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI"), 10, FontStyle.Regular);
             DoubleBuffered = true;
 
-            Panel root = new Panel { Dock = DockStyle.Fill, Padding = new Padding(22, 16, 22, 18) };
+            Panel root = new Panel { Dock = DockStyle.Fill, Padding = new Padding(28, 16, 28, 28) };
 
             Panel header = new Panel { Dock = DockStyle.Top, Height = 82 };
 
@@ -189,20 +191,39 @@ namespace SantexnikaSRM.Forms
             header.Controls.Add(rateBadge);
             header.Controls.Add(btnReceiptHistory);
             header.Controls.Add(btnReturn);
-            header.Resize += (s, e) =>
+            void LayoutHeader()
             {
+                bool compact = header.ClientSize.Width < 1200;
+                rateBadge.Width = compact ? 184 : 220;
+                btnReturn.Width = 184;
+                btnReceiptHistory.Width = compact ? 126 : 136;
+                header.Height = 82;
                 rateBadge.Left = Math.Max(0, header.ClientSize.Width - rateBadge.Width);
                 btnReturn.Left = Math.Max(0, rateBadge.Left - 10 - btnReturn.Width);
                 btnReceiptHistory.Left = Math.Max(0, btnReturn.Left - 8 - btnReceiptHistory.Width);
-                int titleWidth = Math.Max(120, btnReceiptHistory.Left - 18);
+                rateBadge.Top = btnReturn.Top = btnReceiptHistory.Top = 8;
+                int titleWidth = Math.Max(0, btnReceiptHistory.Left - 18);
+                float fontSize = 20;
+                using (Font measuringFont = new Font(lblSub.Font.FontFamily, fontSize, FontStyle.Bold))
+                {
+                    int measuredWidth = TextRenderer.MeasureText(lblSub.Text, measuringFont).Width;
+                    if (measuredWidth > titleWidth && measuredWidth > 0)
+                    {
+                        fontSize = Math.Max(11, (float)Math.Floor(fontSize * titleWidth / measuredWidth));
+                    }
+                }
+                if (Math.Abs(lblSub.Font.Size - fontSize) > 0.01f)
+                {
+                    Font previous = lblSub.Font;
+                    lblSub.Font = new Font(previous.FontFamily, fontSize, FontStyle.Bold);
+                    previous.Dispose();
+                }
+                lblSub.AutoEllipsis = true;
                 lblSub.Width = titleWidth;
                 lblDescription.Width = titleWidth;
-            };
-            rateBadge.Left = Math.Max(0, header.ClientSize.Width - rateBadge.Width);
-            btnReturn.Left = Math.Max(0, rateBadge.Left - 10 - btnReturn.Width);
-            btnReceiptHistory.Left = Math.Max(0, btnReturn.Left - 8 - btnReceiptHistory.Width);
-            lblSub.Width = Math.Max(120, btnReceiptHistory.Left - 18);
-            lblDescription.Width = lblSub.Width;
+            }
+            header.Resize += (s, e) => LayoutHeader();
+            LayoutHeader();
 
             TableLayoutPanel main = new TableLayoutPanel
             {
@@ -434,7 +455,7 @@ namespace SantexnikaSRM.Forms
             _lblAutoFillTitle.BackColor = Color.Transparent;
 
             _lblAutoFillState.AutoSize = false;
-            _lblAutoFillState.Width = 40;
+            _lblAutoFillState.Width = 55;
             _lblAutoFillState.Height = 24;
             _lblAutoFillState.TextAlign = ContentAlignment.MiddleRight;
             _lblAutoFillState.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI"), 8.5f, FontStyle.Regular);
@@ -444,6 +465,33 @@ namespace SantexnikaSRM.Forms
 
             _pnlAutoFillIndicator.Size = new Size(46, 24);
             _pnlAutoFillIndicator.BackColor = Color.Transparent;
+            _pnlAutoFillIndicator.Cursor = Cursors.Hand;
+            _pnlAutoFillIndicator.TabStop = true;
+            _pnlAutoFillIndicator.AccessibleName = "Tavsiya narxini avtomatik qo'llash";
+            _pnlAutoFillIndicator.AccessibleRole = AccessibleRole.CheckButton;
+            void ToggleAutoFill()
+            {
+                _autoFillSuggestedPrice = !_autoFillSuggestedPrice;
+                UpdateAutoFillBadge();
+                if (_autoFillSuggestedPrice)
+                {
+                    UpdateSelectedInfo();
+                }
+            }
+            _pnlAutoFillIndicator.Click += (_, __) => ToggleAutoFill();
+            _lblAutoFillTitle.Cursor = Cursors.Hand;
+            _lblAutoFillState.Cursor = Cursors.Hand;
+            _lblAutoFillTitle.Click += (_, __) => ToggleAutoFill();
+            _lblAutoFillState.Click += (_, __) => ToggleAutoFill();
+            _pnlAutoFillIndicator.KeyDown += (_, e) =>
+            {
+                if (e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter)
+                {
+                    ToggleAutoFill();
+                    e.Handled = true;
+                    e.SuppressKeyPress = true;
+                }
+            };
             _pnlAutoFillIndicator.Paint += (_, e) =>
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -452,7 +500,8 @@ namespace SantexnikaSRM.Forms
                     ? Color.FromArgb(93, 95, 239)
                     : Color.FromArgb(199, 207, 220));
                 using SolidBrush knobBrush = new SolidBrush(Color.White);
-                e.Graphics.FillEllipse(trackBrush, track);
+                using GraphicsPath trackPath = RoundedRect(track, track.Height / 2);
+                e.Graphics.FillPath(trackBrush, trackPath);
                 int knobX = _autoFillSuggestedPrice ? _pnlAutoFillIndicator.Width - 19 : 4;
                 e.Graphics.FillEllipse(knobBrush, new Rectangle(knobX, 5, 14, 14));
             };
@@ -495,7 +544,8 @@ namespace SantexnikaSRM.Forms
 
             Action applyLeftLayout = () =>
             {
-                int bodyW = Math.Max(360, body.ClientSize.Width);
+                int inset = 20;
+                int bodyW = Math.Max(240, body.ClientSize.Width - inset * 2);
                 int bodyH = Math.Max(360, body.ClientSize.Height);
                 int searchTop = 0;
                 int searchH = 40;
@@ -525,12 +575,12 @@ namespace SantexnikaSRM.Forms
                 int listH = Math.Max(listMinH, bodyH - listTop - fixedAfterList);
 
                 int searchW = bodyW;
-                int searchLeft = 0;
+                int searchLeft = inset;
                 searchWrap.SetBounds(searchLeft, searchTop, searchW, searchH);
                 _txtSearch.Width = Math.Max(120, searchWrap.Width - 48);
 
                 int listW = bodyW;
-                int listLeft = 0;
+                int listLeft = inset;
                 listWrap.SetBounds(listLeft, listTop, listW, listH);
 
                 int dividerTop = listTop + listH + dividerGap;
@@ -539,13 +589,13 @@ namespace SantexnikaSRM.Forms
                 int previewTop = dividerTop + 1 + previewGap;
                 if (_selectedPreviewCard != null)
                 {
-                    _selectedPreviewCard.SetBounds(0, previewTop, bodyW, previewH);
+                    _selectedPreviewCard.SetBounds(inset, previewTop, bodyW, previewH);
                 }
 
                 int labelTop = previewTop + previewH + labelGap;
                 int half = Math.Max(120, (bodyW - 14) / 2);
                 int pairWidth = (half * 2) + 14;
-                int pairLeft = (bodyW - pairWidth) / 2;
+                int pairLeft = inset + (bodyW - pairWidth) / 2;
                 lblQty.SetBounds(pairLeft, labelTop, half, labelH);
                 lblPrice.SetBounds(pairLeft + half + 14, labelTop, half, labelH);
 
@@ -561,7 +611,7 @@ namespace SantexnikaSRM.Forms
 
                 int infoWidth = bodyW;
                 int infoTop = inputTop + inputH + infoGap;
-                infoWrap.Left = 0;
+                infoWrap.Left = inset;
                 infoWrap.Top = infoTop;
                 infoWrap.Width = infoWidth;
                 infoWrap.Height = infoH;
@@ -575,18 +625,18 @@ namespace SantexnikaSRM.Forms
                 _lblPurchaseValue.SetBounds(infoInset + infoLabelWidth, 43, infoValueWidth, 22);
                 _lblSuggestedValue.SetBounds(infoInset + infoLabelWidth, 78, infoValueWidth, 22);
                 int stateTop = infoTop + infoH + stateGap;
-                int switchLeft = Math.Max(0, bodyW - _pnlAutoFillIndicator.Width);
-                int stateLeft = Math.Max(0, switchLeft - _lblAutoFillState.Width - 8);
-                _lblAutoFillTitle.SetBounds(0, stateTop, stateLeft - 8, stateH);
+                int switchLeft = inset + Math.Max(0, bodyW - _pnlAutoFillIndicator.Width);
+                int stateLeft = Math.Max(inset, switchLeft - _lblAutoFillState.Width - 8);
+                _lblAutoFillTitle.SetBounds(inset, stateTop, Math.Max(0, stateLeft - inset - 8), stateH);
                 _lblAutoFillState.SetBounds(stateLeft, stateTop, _lblAutoFillState.Width, stateH);
                 _pnlAutoFillIndicator.SetBounds(switchLeft, stateTop, _pnlAutoFillIndicator.Width, stateH);
 
                 int btnTop = infoTop + infoH + stateGap + stateH + btnGap;
-                btnAdd.Left = 0;
+                btnAdd.Left = inset;
                 btnAdd.Width = bodyW;
                 btnAdd.Top = btnTop;
                 btnAdd.Height = btnH;
-                lblAddHint.SetBounds(0, btnTop + btnH + hintGap, bodyW, hintH);
+                lblAddHint.SetBounds(inset, btnTop + btnH + hintGap, bodyW, hintH);
 
                 body.AutoScrollMinSize = new Size(0, btnTop + btnH + hintGap + hintH + bottomPad);
             };
@@ -695,17 +745,15 @@ namespace SantexnikaSRM.Forms
                 BackColor = Color.FromArgb(232, 237, 244)
             };
 
-            _discountCard.Height = 168;
+            _discountCard.Height = 183;
             _discountCard.Visible = _quickDiscountEnabled;
             _discountCard.Paint += (s, e) =>
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 Rectangle bounds = new Rectangle(0, 0, Math.Max(1, _discountCard.Width - 1), Math.Max(1, _discountCard.Height - 1));
-                using SolidBrush brush = new SolidBrush(Color.White);
-                using Pen border = new Pen(Color.FromArgb(222, 229, 238), 1f);
+                using SolidBrush brush = new SolidBrush(Color.FromArgb(245, 247, 250));
                 using GraphicsPath path = RoundedRect(bounds, 8);
                 e.Graphics.FillPath(brush, path);
-                e.Graphics.DrawPath(border, path);
             };
 
             Label lblDiscountTitle = new Label
@@ -719,31 +767,62 @@ namespace SantexnikaSRM.Forms
                 BackColor = Color.Transparent
             };
 
-            Panel discountTypeWrap = NewInputWrap();
-            discountTypeWrap.BackColor = Color.White;
+            Panel discountTypeWrap = new Panel { BackColor = Color.FromArgb(232, 237, 245) };
             Panel discountValueWrap = NewInputWrap();
             discountValueWrap.BackColor = Color.White;
-            Panel discountArrowMask = new Panel
+            Label discountUnit = new Label
             {
+                AutoSize = false,
+                TextAlign = ContentAlignment.MiddleRight,
+                Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI Semibold"), 8.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(101, 116, 138),
                 BackColor = Color.White,
-                Cursor = Cursors.Hand
+                AccessibleName = "Chegirma birligi"
             };
 
-            _cmbDiscountType.DropDownStyle = ComboBoxStyle.DropDownList;
-            _cmbDiscountType.Items.AddRange(new object[] { "Yo'q", "Foiz (%)", "Summa (UZS)" });
-            _cmbDiscountType.SelectedIndex = 0;
-            _cmbDiscountType.FlatStyle = FlatStyle.Flat;
-            _cmbDiscountType.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI"), 8.5f, FontStyle.Regular);
-            _cmbDiscountType.BackColor = Color.White;
-            _cmbDiscountType.ForeColor = Color.FromArgb(42, 58, 84);
-            _cmbDiscountType.Left = 10;
-            _cmbDiscountType.Top = 2;
-            _cmbDiscountType.Height = 26;
-            discountArrowMask.Click += (s, e) =>
+            string[] discountLabels = { "Yo'q", "Foiz (%)", "Summa (UZS)" };
+            Button[] discountChoices = new Button[discountLabels.Length];
+            for (int i = 0; i < discountChoices.Length; i++)
             {
-                _cmbDiscountType.Focus();
-                _cmbDiscountType.DroppedDown = true;
-            };
+                int index = i;
+                Button choice = new Button
+                {
+                    Text = discountLabels[i],
+                    FlatStyle = FlatStyle.Flat,
+                    Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI"), 8, FontStyle.Regular),
+                    Cursor = Cursors.Hand,
+                    AccessibleName = discountLabels[i]
+                };
+                choice.FlatAppearance.BorderSize = 0;
+                choice.Click += (s, e) =>
+                {
+                    _selectedDiscountType = index;
+                    UpdateDiscountChoices();
+                    if (index == 0)
+                    {
+                        _activeDiscountType = "None";
+                        _activeDiscountValue = 0;
+                        _txtDiscountValue.Clear();
+                        UpdateBasket();
+                    }
+                };
+                discountChoices[i] = choice;
+                discountTypeWrap.Controls.Add(choice);
+            }
+            void UpdateDiscountChoices()
+            {
+                for (int i = 0; i < discountChoices.Length; i++)
+                {
+                    bool selected = i == _selectedDiscountType;
+                    discountChoices[i].BackColor = selected ? Color.FromArgb(93, 95, 239) : Color.FromArgb(232, 237, 245);
+                    discountChoices[i].ForeColor = selected ? Color.White : Color.FromArgb(101, 116, 138);
+                    discountChoices[i].AccessibleDescription = selected ? "Tanlangan" : "Tanlanmagan";
+                }
+                _txtDiscountValue.Enabled = _selectedDiscountType != 0;
+                discountUnit.Text = _selectedDiscountType == 1 ? "%" : _selectedDiscountType == 2 ? "UZS" : string.Empty;
+            }
+            _updateDiscountChoices = UpdateDiscountChoices;
+            UpdateDiscountChoices();
 
             _txtDiscountValue.BorderStyle = BorderStyle.None;
             _txtDiscountValue.PlaceholderText = "Qiymat kiriting";
@@ -753,21 +832,22 @@ namespace SantexnikaSRM.Forms
             _txtDiscountValue.Left = 10;
             _txtDiscountValue.Top = 6;
 
-            discountTypeWrap.Controls.Add(_cmbDiscountType);
-            discountTypeWrap.Controls.Add(discountArrowMask);
             discountValueWrap.Controls.Add(_txtDiscountValue);
+            discountValueWrap.Controls.Add(discountUnit);
 
-            Button btnApplyDiscount = NewGradientButton("Qo'llash", Color.FromArgb(0, 112, 156), Color.FromArgb(0, 98, 140));
+            Button btnApplyDiscount = NewGradientButton("Qo'llash", Color.FromArgb(93, 95, 239), Color.FromArgb(93, 95, 239));
             btnApplyDiscount.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI"), 8.5f, FontStyle.Regular);
             btnApplyDiscount.Click += (s, e) => ApplyQuickDiscount();
 
-            Button btnResetDiscount = NewGradientButton("Bekor", Color.FromArgb(100, 116, 139), Color.FromArgb(86, 100, 122));
+            Button btnResetDiscount = NewGradientButton("Bekor", Color.White, Color.White);
+            btnResetDiscount.ForeColor = Color.FromArgb(25, 39, 64);
             btnResetDiscount.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI"), 8.5f, FontStyle.Regular);
             btnResetDiscount.Click += (s, e) =>
             {
                 _activeDiscountType = "None";
                 _activeDiscountValue = 0;
-                _cmbDiscountType.SelectedIndex = 0;
+                _selectedDiscountType = 0;
+                UpdateDiscountChoices();
                 _txtDiscountValue.Text = string.Empty;
                 UpdateBasket();
             };
@@ -783,7 +863,7 @@ namespace SantexnikaSRM.Forms
                 int cardPadding = 12;
                 int controlW = Math.Max(120, w - (cardPadding * 2));
                 int wrapH = 30;
-                int btnH = 24;
+                int btnH = 32;
                 int y = 30;
 
                 discountTypeWrap.SetBounds(cardPadding, y, controlW, wrapH);
@@ -791,14 +871,18 @@ namespace SantexnikaSRM.Forms
                 discountValueWrap.SetBounds(cardPadding, y, controlW, wrapH);
                 y += wrapH + 8;
 
-                _cmbDiscountType.SetBounds(12, 4, Math.Max(90, discountTypeWrap.Width - 24), 24);
-                discountArrowMask.SetBounds(Math.Max(0, discountTypeWrap.Width - 30), 5, 24, Math.Max(1, discountTypeWrap.Height - 10));
-                discountArrowMask.BringToFront();
-                _txtDiscountValue.SetBounds(12, 7, Math.Max(90, discountValueWrap.Width - 24), 20);
+                for (int i = 0; i < discountChoices.Length; i++)
+                {
+                    int left = i == 0 ? 0 : controlW * (i == 1 ? 26 : 57) / 100;
+                    int right = i == 2 ? controlW : controlW * (i == 0 ? 26 : 57) / 100;
+                    discountChoices[i].SetBounds(left, 1, right - left, wrapH - 2);
+                }
+                discountUnit.SetBounds(Math.Max(12, discountValueWrap.Width - 54), 3, 42, wrapH - 6);
+                _txtDiscountValue.SetBounds(12, 7, Math.Max(1, discountUnit.Left - 18), 20);
 
-                btnApplyDiscount.SetBounds(cardPadding, y, controlW, btnH);
-                y += btnH + 6;
-                btnResetDiscount.SetBounds(cardPadding, y, controlW, btnH);
+                int buttonWidth = (controlW - 8) / 2;
+                btnApplyDiscount.SetBounds(cardPadding, y, buttonWidth, btnH);
+                btnResetDiscount.SetBounds(cardPadding + buttonWidth + 8, y, controlW - buttonWidth - 8, btnH);
             };
 
             Panel totalCard = new Panel
@@ -923,10 +1007,15 @@ namespace SantexnikaSRM.Forms
             _picSelectedProductPreview.Cursor = Cursors.Default;
             _picSelectedProductPreview.Click += SelectedProductPreview_Click;
 
+            _lblSelectedProductName.AutoSize = false;
+            _lblSelectedProductName.AutoEllipsis = true;
+            _lblSelectedProductName.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI Semibold"), 9, FontStyle.Bold);
+            _lblSelectedProductName.ForeColor = Color.FromArgb(25, 39, 64);
+            _lblSelectedProductName.Click += SelectedProductPreview_Click;
             _lblSelectedProductPreviewHint.AutoSize = false;
             _lblSelectedProductPreviewHint.AutoEllipsis = true;
-            _lblSelectedProductPreviewHint.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI Semibold"), 9, FontStyle.Bold);
-            _lblSelectedProductPreviewHint.ForeColor = Color.FromArgb(42, 58, 84);
+            _lblSelectedProductPreviewHint.Font = new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Segoe UI"), 8, FontStyle.Regular);
+            _lblSelectedProductPreviewHint.ForeColor = Color.FromArgb(93, 95, 239);
             _lblSelectedProductPreviewHint.BackColor = Color.White;
             _lblSelectedProductPreviewHint.TextAlign = ContentAlignment.MiddleLeft;
             _lblSelectedProductPreviewHint.Text = "Mahsulot tanlang";
@@ -934,11 +1023,13 @@ namespace SantexnikaSRM.Forms
             _lblSelectedProductPreviewHint.Click += SelectedProductPreview_Click;
 
             _selectedPreviewCard.Controls.Add(_picSelectedProductPreview);
+            _selectedPreviewCard.Controls.Add(_lblSelectedProductName);
             _selectedPreviewCard.Controls.Add(_lblSelectedProductPreviewHint);
             _selectedPreviewCard.Resize += (s, e) =>
             {
                 _picSelectedProductPreview.SetBounds(0, 5, 34, 34);
-                _lblSelectedProductPreviewHint.SetBounds(44, 0, Math.Max(80, _selectedPreviewCard.Width - 44), _selectedPreviewCard.Height);
+                _lblSelectedProductName.SetBounds(44, 2, Math.Max(80, _selectedPreviewCard.Width - 44), 20);
+                _lblSelectedProductPreviewHint.SetBounds(44, 22, Math.Max(80, _selectedPreviewCard.Width - 44), 20);
             };
 
             _rightBody.Controls.Add(_gridBasket);
@@ -953,7 +1044,8 @@ namespace SantexnikaSRM.Forms
 
             Action applyRightLayout = () =>
             {
-                int w = Math.Max(360, _rightBody.ClientSize.Width);
+                int inset = 20;
+                int w = Math.Max(360, _rightBody.ClientSize.Width - inset * 2);
                 int h = Math.Max(360, _rightBody.ClientSize.Height);
 
                 int btnH = 44;
@@ -968,8 +1060,8 @@ namespace SantexnikaSRM.Forms
                 {
                     int pairGap = 10;
                     int colW = Math.Max(180, (w - pairGap) / 2);
-                    int leftX = 0;
-                    int rightX = w - colW;
+                    int leftX = inset;
+                    int rightX = inset + w - colW;
 
                     int rightStackH = totalH + gap + btnH;
                     int blockH = Math.Max(discountH, rightStackH);
@@ -977,7 +1069,7 @@ namespace SantexnikaSRM.Forms
                     int blockTop = layoutHeight - bottomPad - blockH;
 
                     int removeTop = blockTop - gap - removeH;
-                    _btnRemoveSelected.SetBounds(0, removeTop, w, removeH);
+                    _btnRemoveSelected.SetBounds(inset, removeTop, w, removeH);
 
                     _discountCard.SetBounds(leftX, blockTop, colW, discountH);
                     totalCard.SetBounds(rightX, blockTop, colW, totalH);
@@ -990,26 +1082,26 @@ namespace SantexnikaSRM.Forms
                     int blockH = totalH + gap + btnH;
                     int layoutHeight = Math.Max(h, blockH + removeH + 160 + gap);
                     int blockTop = layoutHeight - bottomPad - blockH;
-                    btnComplete.SetBounds(0, blockTop + totalH + gap, w, btnH);
+                    btnComplete.SetBounds(inset, blockTop + totalH + gap, w, btnH);
 
-                    totalCard.SetBounds(0, blockTop, w, totalH);
+                    totalCard.SetBounds(inset, blockTop, w, totalH);
 
                     int removeTop = blockTop - gap - removeH;
-                    _btnRemoveSelected.SetBounds(0, removeTop, w, removeH);
+                    _btnRemoveSelected.SetBounds(inset, removeTop, w, removeH);
                     dividerTop = removeTop - 10;
                 }
 
-                divider.SetBounds(0, dividerTop, w, 1);
+                divider.SetBounds(inset, dividerTop, w, 1);
 
                 int contentBottom = dividerTop - 10;
                 int contentHeight = Math.Max(140, contentBottom);
-                _gridBasket.SetBounds(0, 0, w, contentHeight);
+                _gridBasket.SetBounds(inset, 0, w, contentHeight);
 
                 int emptyGroupHeight = 64 + 8 + 30 + 2 + 22;
                 int emptyIconTop = 34 + Math.Max(12, (contentHeight - 34 - emptyGroupHeight) / 2);
-                _lblEmptyIcon.SetBounds((w - 64) / 2, emptyIconTop, 64, 64);
-                _lblEmpty.SetBounds(0, _lblEmptyIcon.Bottom + 8, w, 30);
-                _lblEmptyHint.SetBounds(0, _lblEmpty.Bottom + 2, w, 22);
+                _lblEmptyIcon.SetBounds(inset + (w - 64) / 2, emptyIconTop, 64, 64);
+                _lblEmpty.SetBounds(inset, _lblEmptyIcon.Bottom + 8, w, 30);
+                _lblEmptyHint.SetBounds(inset, _lblEmpty.Bottom + 2, w, 22);
                 _rightBody.AutoScrollMinSize = new Size(0, Math.Max(h, dividerTop + bottomPad));
             };
             _applyRightLayout = applyRightLayout;
@@ -1024,6 +1116,7 @@ namespace SantexnikaSRM.Forms
 
         private void LoadInitialData()
         {
+            ReloadPricingSettings();
             _allProducts = _productService.GetAll()
                 .Where(p => p.QuantityUSD > 0.000001)
                 .ToList();
@@ -1043,8 +1136,6 @@ namespace SantexnikaSRM.Forms
             {
                 _usdRate = 12500;
             }
-            ReloadPricingSettings();
-
             _lblRate.Text = $"1 USD = {_usdRate.ToString("N0", CultureInfo.InvariantCulture)} UZS";
             UpdateBasket();
         }
@@ -1077,8 +1168,9 @@ namespace SantexnikaSRM.Forms
             {
                 _activeDiscountType = "None";
                 _activeDiscountValue = 0;
-                _cmbDiscountType.SelectedIndex = 0;
+                _selectedDiscountType = 0;
                 _txtDiscountValue.Clear();
+                _updateDiscountChoices?.Invoke();
             }
 
             _applyRightLayout?.Invoke();
@@ -1501,8 +1593,7 @@ namespace SantexnikaSRM.Forms
                 return;
             }
 
-            string selected = _cmbDiscountType.SelectedItem?.ToString() ?? "Yo'q";
-            if (selected == "Yo'q")
+            if (_selectedDiscountType == 0)
             {
                 _activeDiscountType = "None";
                 _activeDiscountValue = 0;
@@ -1516,13 +1607,13 @@ namespace SantexnikaSRM.Forms
                 return;
             }
 
-            if (selected == "Foiz (%)" && value > 100)
+            if (_selectedDiscountType == 1 && value > 100)
             {
                 MessageBox.Show("Foizli chegirma 100% dan katta bo'lmasligi kerak.", "Xato", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
-            _activeDiscountType = selected == "Foiz (%)" ? "Percent" : "Amount";
+            _activeDiscountType = _selectedDiscountType == 1 ? "Percent" : "Amount";
             _activeDiscountValue = value;
 
             var discountedItems = BuildDiscountedSaleItems(out _, out double appliedDiscount, out _);
@@ -1689,12 +1780,12 @@ namespace SantexnikaSRM.Forms
             double purchaseUzs = _selectedProduct.PurchasePriceUZS;
             _lblPurchaseValue.Text = $"{purchaseUzs:N0} UZS";
 
-            double suggestedUzs = purchaseUzs * (1 + (_suggestedMarkupPercent / 100.0));
+            double suggestedUzs = Math.Ceiling(purchaseUzs * (1 + (_suggestedMarkupPercent / 100.0)));
             _lblSuggestedValue.Text = $"{suggestedUzs:N0} UZS ({_suggestedMarkupPercent:0.##}%)";
 
             if (_autoFillSuggestedPrice)
             {
-                _txtPrice.Text = Math.Ceiling(suggestedUzs).ToString(CultureInfo.InvariantCulture);
+                _txtPrice.Text = suggestedUzs.ToString(CultureInfo.CurrentCulture);
             }
 
             SetSelectedProductPreview(_selectedProduct);
@@ -1707,8 +1798,10 @@ namespace SantexnikaSRM.Forms
             if (product == null)
             {
                 _picSelectedProductPreview.Image = BrandingAssets.TryLoadAssetImage("tile-products.png");
-                _lblSelectedProductPreviewHint.Text = "Mahsulot tanlang";
+                _lblSelectedProductName.Text = "Mahsulot tanlang";
+                _lblSelectedProductPreviewHint.Text = string.Empty;
                 _picSelectedProductPreview.Cursor = Cursors.Default;
+                _lblSelectedProductName.Cursor = Cursors.Default;
                 _lblSelectedProductPreviewHint.Cursor = Cursors.Default;
                 return;
             }
@@ -1717,16 +1810,20 @@ namespace SantexnikaSRM.Forms
             if (preview == null)
             {
                 _picSelectedProductPreview.Image = BrandingAssets.TryLoadAssetImage("tile-products.png");
-                _lblSelectedProductPreviewHint.Text = $"{product.Name}: rasm biriktirilmagan";
+                _lblSelectedProductName.Text = product.Name;
+                _lblSelectedProductPreviewHint.Text = "Rasm biriktirilmagan";
                 _picSelectedProductPreview.Cursor = Cursors.Default;
+                _lblSelectedProductName.Cursor = Cursors.Default;
                 _lblSelectedProductPreviewHint.Cursor = Cursors.Default;
                 return;
             }
 
             _picSelectedProductPreview.Image = preview;
             _picSelectedProductPreview.Cursor = Cursors.Hand;
+            _lblSelectedProductName.Cursor = Cursors.Hand;
             _lblSelectedProductPreviewHint.Cursor = Cursors.Hand;
-            _lblSelectedProductPreviewHint.Text = $"{product.Name}: rasmni kattalashtirish uchun bosing";
+            _lblSelectedProductName.Text = product.Name;
+            _lblSelectedProductPreviewHint.Text = "Rasmni kattalashtirish";
         }
 
         private void SelectedProductPreview_Click(object? sender, EventArgs e)

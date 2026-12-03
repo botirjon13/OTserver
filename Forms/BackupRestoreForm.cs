@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.IO;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
@@ -29,16 +30,19 @@ namespace SantexnikaSRM.Forms
         private readonly Button _btnCloudUpload = new Button();
         private readonly Button _btnCloudRestore = new Button();
         private readonly Label _lblCloudStatus = new Label();
+        private readonly Label _emptyBackups = new Label();
+        private readonly bool _embedded;
 
-        public BackupRestoreForm(AppUser currentUser)
+        public BackupRestoreForm(AppUser currentUser, bool embedded = false)
         {
             _currentUser = currentUser;
+            _embedded = embedded;
             AuthorizationService.Require(
                 AuthorizationService.CanManageBackups(_currentUser),
                 "Backup/restore bo'limi faqat admin uchun.");
 
             InitializeComponent();
-            SantexnikaSRM.Utils.FormFx.EnsureFitsScreen(this);
+            if (!_embedded) SantexnikaSRM.Utils.FormFx.EnsureFitsScreen(this);
             LoadBackups();
             LoadCloudBackupState();
         }
@@ -53,7 +57,7 @@ namespace SantexnikaSRM.Forms
             Font = UiTheme.BodyFont;
             DoubleBuffered = true;
 
-            Panel canvas = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+            Panel canvas = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent, AutoScroll = true };
             _content.BackColor = Color.Transparent;
             canvas.Controls.Add(_content);
             Controls.Add(canvas);
@@ -111,8 +115,8 @@ namespace SantexnikaSRM.Forms
             header.Controls.Add(lblTitle);
             header.Controls.Add(lblSub);
 
-            Panel listCard = BuildListCard();
-            Panel actionCard = BuildActionCard();
+            Panel listCard = BuildModernListCard();
+            Panel actionCard = BuildModernCloudCard();
 
             _btnCreate.Click += (s, e) =>
             {
@@ -169,19 +173,182 @@ namespace SantexnikaSRM.Forms
 
             Action applyLayout = () =>
             {
-                int w = Math.Min(1120, canvas.ClientSize.Width - 60);
-                int x = (canvas.ClientSize.Width - w) / 2;
-                _content.SetBounds(Math.Max(12, x), 14, w, Math.Max(700, canvas.ClientSize.Height - 24));
+                int margin = _embedded ? 0 : 28;
+                int headerHeight = _embedded ? 0 : 90;
+                int w = Math.Max(700, canvas.ClientSize.Width - 2 * margin);
+                _content.SetBounds(margin, 0, w, headerHeight + 464);
+                canvas.AutoScrollMinSize = new Size(_content.Right + margin, _content.Bottom);
+                header.Visible = !_embedded;
                 header.SetBounds(0, 0, _content.Width, 90);
-                int listHeight = Math.Max(280, Math.Min(420, _content.Height - 388));
-                listCard.SetBounds(0, 104, _content.Width, listHeight);
-                actionCard.SetBounds(0, listCard.Bottom + 14, _content.Width, _content.Height - (listCard.Bottom + 14));
+                listCard.SetBounds(0, headerHeight, _content.Width, 278);
+                actionCard.SetBounds(0, listCard.Bottom + 24, _content.Width, 162);
             };
 
             canvas.Resize += (s, e) => applyLayout();
             Load += (s, e) => applyLayout();
             Shown += (s, e) => applyLayout();
             applyLayout();
+        }
+
+        private Panel BuildModernListCard()
+        {
+            Panel card = NewCard();
+            Label title = ModernLabel("Mavjud backup fayllar", 11, FontStyle.Bold);
+            Panel titleIcon = ModernIcon("pdf-nav-backup.png", Color.FromArgb(93, 95, 239));
+            Label note = ModernLabel("Mahalliy backup ma'lumotlar bazasi va mahsulot rasmlarini saqlaydi. Tiklash joriy ma'lumotlarni almashtiradi.", 8.5f);
+            note.ForeColor = Color.FromArgb(91, 109, 133);
+            Panel listHolder = new Panel { BackColor = Color.FromArgb(245, 247, 250) };
+            _emptyBackups.BackColor = Color.FromArgb(245, 247, 250);
+            _emptyBackups.Dock = DockStyle.Fill;
+            _emptyBackups.Paint += (_, e) =>
+            {
+                int center = _emptyBackups.ClientSize.Width / 2;
+                DrawModernIcon(e.Graphics, "pdf-nav-backup.png", new Rectangle(center - 12, 12, 24, 24), Color.FromArgb(91, 109, 133));
+                using Font heading = new Font(UiTheme.ResolveFontFamily("Segoe UI"), 10, FontStyle.Bold);
+                using Font detail = new Font(UiTheme.ResolveFontFamily("Segoe UI"), 9);
+                TextRenderer.DrawText(e.Graphics, "Hozircha backup fayllar yo'q", heading,
+                    new Rectangle(0, 40, _emptyBackups.Width, 24), Color.FromArgb(25, 39, 64),
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                TextRenderer.DrawText(e.Graphics, "Boshlash uchun yangi zaxira nusxa yarating.", detail,
+                    new Rectangle(0, 66, _emptyBackups.Width, 24), Color.FromArgb(91, 109, 133),
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            };
+            _listBackups.BorderStyle = BorderStyle.None;
+            _listBackups.DrawMode = DrawMode.OwnerDrawFixed;
+            _listBackups.ItemHeight = 78;
+            _listBackups.Dock = DockStyle.Fill;
+            _listBackups.Font = new Font(UiTheme.ResolveFontFamily("Segoe UI"), 9);
+            _listBackups.BackColor = Color.FromArgb(245, 247, 250);
+            _listBackups.DrawItem += ListBackups_DrawItem;
+            listHolder.Controls.Add(_emptyBackups);
+            listHolder.Controls.Add(_listBackups);
+            _btnCreate.Text = "Backup yaratish";
+            _btnRestore.Text = "Tanlanganni tiklash";
+            _btnRefresh.Text = "Yangilash";
+            ModernButton(_btnCreate, true, null);
+            ModernButton(_btnRestore, false, "pdf-nav-backup.png");
+            ModernButton(_btnRefresh, false, "pdf-nav-backup.png");
+            card.Controls.AddRange(new Control[] { titleIcon, title, listHolder, _btnCreate, _btnRestore, _btnRefresh, note });
+            card.Resize += (_, __) =>
+            {
+                int width = Math.Max(1, card.ClientSize.Width - 48);
+                int buttonWidth = Math.Max(1, (width - 24) / 3);
+                titleIcon.SetBounds(24, 23, 18, 18);
+                title.SetBounds(60, 16, Math.Max(1, width - 36), 32);
+                listHolder.SetBounds(24, 58, width, 108);
+                _btnCreate.SetBounds(24, 182, buttonWidth, 40);
+                _btnRestore.SetBounds(36 + buttonWidth, 182, buttonWidth, 40);
+                _btnRefresh.SetBounds(48 + buttonWidth * 2, 182, buttonWidth, 40);
+                note.SetBounds(24, 232, width, 34);
+            };
+            return card;
+        }
+
+        private Panel BuildModernCloudCard()
+        {
+            Panel card = NewCard();
+            Label title = ModernLabel("Oylik Drive zaxirasi", 11, FontStyle.Bold);
+            Panel titleIcon = ModernIcon("pdf-nav-backup.png", Color.FromArgb(93, 95, 239));
+            Label note = ModernLabel("Drive nusxasi roziligingizdan keyin shifrlangan holda yuboriladi. Zaxira nusxani qo'lda yuborishingiz yoki oylik zaxiralashni yoqishingiz mumkin.", 8.5f);
+            note.ForeColor = Color.FromArgb(91, 109, 133);
+            _lblCloudStatus.Font = new Font(UiTheme.ResolveFontFamily("Segoe UI"), 8);
+            _lblCloudStatus.TextAlign = ContentAlignment.MiddleCenter;
+            _lblCloudStatus.BackColor = Color.FromArgb(245, 247, 250);
+            _btnCloudSetup.Text = "Oylik Drive zaxirasini yoqish";
+            _btnCloudUpload.Text = "Drive'ga hozir yuborish";
+            _btnCloudRestore.Text = "Drive'dan tiklash";
+            ModernButton(_btnCloudSetup, true, "pdf-nav-backup.png");
+            ModernButton(_btnCloudUpload, false, null, false);
+            ModernButton(_btnCloudRestore, false, "pdf-nav-backup.png");
+            card.Controls.AddRange(new Control[] { titleIcon, title, _lblCloudStatus, note, _btnCloudSetup, _btnCloudUpload, _btnCloudRestore });
+            card.Resize += (_, __) =>
+            {
+                int width = Math.Max(1, card.ClientSize.Width - 48);
+                int buttonWidth = Math.Max(1, (width - 24) / 3);
+                titleIcon.SetBounds(24, 22, 18, 18);
+                title.SetBounds(56, 15, Math.Max(1, width - 176), 32);
+                _lblCloudStatus.SetBounds(card.ClientSize.Width - 124, 19, 100, 26);
+                note.SetBounds(24, 58, width, 34);
+                _btnCloudSetup.SetBounds(24, 100, buttonWidth, 40);
+                _btnCloudUpload.SetBounds(36 + buttonWidth, 100, buttonWidth, 40);
+                _btnCloudRestore.SetBounds(48 + buttonWidth * 2, 100, buttonWidth, 40);
+            };
+            return card;
+        }
+
+        private static Label ModernLabel(string text, float size, FontStyle style = FontStyle.Regular) =>
+            new Label
+            {
+                Text = text,
+                Font = new Font(UiTheme.ResolveFontFamily("Segoe UI"), size, style),
+                ForeColor = Color.FromArgb(25, 39, 64),
+                BackColor = Color.White,
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+
+        private static Panel ModernIcon(string asset, Color color)
+        {
+            Panel icon = new Panel { BackColor = Color.White };
+            icon.Paint += (_, e) => DrawModernIcon(e.Graphics, asset, icon.ClientRectangle, color);
+            return icon;
+        }
+
+        private static void DrawModernIcon(Graphics graphics, string asset, Rectangle bounds, Color color)
+        {
+            Image? image = BrandingAssets.TryLoadAssetImage(asset);
+            if (image == null) return;
+            using var attributes = new ImageAttributes();
+            attributes.SetColorMatrix(new ColorMatrix(new[]
+            {
+                new float[] { 0, 0, 0, 0, 0 }, new float[] { 0, 0, 0, 0, 0 },
+                new float[] { 0, 0, 0, 0, 0 }, new float[] { 0, 0, 0, 1, 0 },
+                new float[] { color.R / 255f, color.G / 255f, color.B / 255f, 0, 1 }
+            }));
+            graphics.DrawImage(image, bounds, 0, 0, image.Width, image.Height, GraphicsUnit.Pixel, attributes);
+        }
+
+        private static void ModernButton(Button button, bool primary, string? icon, bool showPlus = true)
+        {
+            button.FlatStyle = FlatStyle.Flat;
+            button.FlatAppearance.BorderSize = primary ? 0 : 1;
+            button.FlatAppearance.BorderColor = Color.FromArgb(227, 232, 239);
+            button.BackColor = primary ? Color.FromArgb(93, 95, 239) : Color.White;
+            button.ForeColor = primary ? Color.White : Color.FromArgb(91, 109, 133);
+            button.Font = new Font(UiTheme.ResolveFontFamily("Segoe UI"), 9);
+            button.Cursor = Cursors.Hand;
+            button.Paint += (_, e) =>
+            {
+                if (button.Width < 12 || button.Height < 12) return;
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                Color background = !button.Enabled ? Color.FromArgb(241, 244, 248) : primary ? Color.FromArgb(93, 95, 239) : Color.White;
+                Color foreground = !button.Enabled ? Color.FromArgb(145, 157, 174) : primary ? Color.White : Color.FromArgb(91, 109, 133);
+                using var brush = new SolidBrush(background);
+                using var border = new Pen(Color.FromArgb(227, 232, 239));
+                using var path = RoundedRect(new Rectangle(0, 0, button.Width - 1, button.Height - 1), 6);
+                e.Graphics.FillPath(brush, path);
+                if (!primary || !button.Enabled) e.Graphics.DrawPath(border, path);
+                int iconWidth = icon != null || showPlus ? 22 : 0;
+                int textWidth = TextRenderer.MeasureText(button.Text, button.Font, Size.Empty, TextFormatFlags.NoPadding).Width;
+                int start = Math.Max(8, (button.Width - textWidth - iconWidth) / 2);
+                if (icon != null)
+                    DrawModernIcon(e.Graphics, icon, new Rectangle(start, (button.Height - 16) / 2, 16, 16), foreground);
+                else if (showPlus)
+                    TextRenderer.DrawText(e.Graphics, "+", button.Font, new Rectangle(start, 0, 16, button.Height), foreground,
+                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                TextRenderer.DrawText(e.Graphics, button.Text, button.Font,
+                    new Rectangle(start + iconWidth, 0, Math.Max(1, button.Width - start - iconWidth - 8), button.Height),
+                    foreground, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+                if (button.Focused) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(button.ClientRectangle, -4, -4));
+            };
+            button.EnabledChanged += (_, __) => button.Invalidate();
+            button.Resize += (_, __) =>
+            {
+                if (button.Width < 12 || button.Height < 12) return;
+                using GraphicsPath path = RoundedRect(button.ClientRectangle, 6);
+                Region? old = button.Region;
+                button.Region = new Region(path);
+                old?.Dispose();
+            };
         }
 
         private Panel BuildListCard()
@@ -316,9 +483,7 @@ namespace SantexnikaSRM.Forms
         private void LoadCloudBackupState()
         {
             bool enabled = _cloudBackupCrypto.IsEnabled();
-            _lblCloudStatus.Text = enabled
-                ? "Oylik markaziy Drive zaxirasi: YOQILGAN"
-                : "Oylik markaziy Drive zaxirasi: O'CHIRILGAN";
+            _lblCloudStatus.Text = enabled ? "YOQILGAN" : "O'CHIRILGAN";
             _lblCloudStatus.ForeColor = enabled
                 ? Color.FromArgb(26, 132, 72)
                 : Color.FromArgb(106, 120, 142);
@@ -568,11 +733,11 @@ namespace SantexnikaSRM.Forms
                 e.Graphics.FillRectangle(clear, e.Bounds);
             }
 
-            Color fill = selected ? Color.FromArgb(24, 173, 204) : Color.White;
-            Color border = selected ? Color.FromArgb(8, 149, 180) : Color.FromArgb(226, 232, 242);
-            Color titleColor = selected ? Color.White : Color.FromArgb(45, 59, 80);
-            Color dateColor = selected ? Color.FromArgb(223, 245, 253) : Color.FromArgb(106, 120, 142);
-            Color iconColor = selected ? Color.White : Color.FromArgb(19, 176, 213);
+            Color fill = selected ? Color.FromArgb(238, 239, 255) : Color.White;
+            Color border = selected ? Color.FromArgb(93, 95, 239) : Color.FromArgb(226, 232, 242);
+            Color titleColor = Color.FromArgb(25, 39, 64);
+            Color dateColor = Color.FromArgb(91, 109, 133);
+            Color iconColor = Color.FromArgb(93, 95, 239);
 
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using (SolidBrush brush = new SolidBrush(fill))
@@ -583,10 +748,13 @@ namespace SantexnikaSRM.Forms
                 e.Graphics.DrawPath(pen, path);
             }
 
+            using Font titleFont = new Font(UiTheme.ResolveFontFamily("Segoe UI"), 10, FontStyle.Bold);
+            using Font dateFont = new Font(UiTheme.ResolveFontFamily("Segoe UI"), 9);
+            using Font iconFont = UiTheme.IconFont(14);
             TextRenderer.DrawText(
                 e.Graphics,
                 item.FileName,
-                new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift SemiBold"), 14, FontStyle.Bold),
+                titleFont,
                 new Rectangle(rect.X + 16, rect.Y + 12, rect.Width - 84, 30),
                 titleColor,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
@@ -594,7 +762,7 @@ namespace SantexnikaSRM.Forms
             TextRenderer.DrawText(
                 e.Graphics,
                 item.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss"),
-                new Font(SantexnikaSRM.Utils.UiTheme.ResolveFontFamily("Bahnschrift"), 12, FontStyle.Regular),
+                dateFont,
                 new Rectangle(rect.X + 16, rect.Y + 42, rect.Width - 84, 24),
                 dateColor,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
@@ -602,7 +770,7 @@ namespace SantexnikaSRM.Forms
             TextRenderer.DrawText(
                 e.Graphics,
                 "\uE8B7",
-                UiTheme.IconFont(16),
+                iconFont,
                 new Rectangle(rect.Right - 50, rect.Y + (rect.Height - 32) / 2, 32, 32),
                 iconColor,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
@@ -624,6 +792,8 @@ namespace SantexnikaSRM.Forms
             _listBackups.DisplayMember = nameof(BackupItem.DisplayText);
             _listBackups.ValueMember = nameof(BackupItem.FullPath);
             _listBackups.DataSource = items;
+            _emptyBackups.Visible = items.Count == 0;
+            _listBackups.Visible = items.Count > 0;
             if (items.Count > 0)
             {
                 _listBackups.SelectedIndex = 0;
