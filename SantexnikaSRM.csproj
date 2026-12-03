@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <Compile Remove="ServiceTests\**\*.cs" />
+    <Compile Remove="SupportTests\**\*.cs" />
     <Compile Remove="LicenseAdminServer\**\*.cs" />
     <Compile Remove="LicenseAdminClient\**\*.cs" />
     <EmbeddedResource Remove="ServiceTests\**\*" />

@@ -13,23 +13,37 @@ using Npgsql;
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRouting();
 
-var app = builder.Build();
-
 string? port = Environment.GetEnvironmentVariable("PORT");
-if (!string.IsNullOrWhiteSpace(port))
-{
-    app.Urls.Add($"http://0.0.0.0:{port}");
-}
 
 const string AdminSessionCookieName = "license_admin_session";
 const string CsrfCookieName = "license_admin_csrf";
 var webSessions = new ConcurrentDictionary<string, AdminAuth>(StringComparer.Ordinal);
 var googleDriveOAuthStates = new ConcurrentDictionary<string, (string Username, DateTime ExpiresUtc)>(StringComparer.Ordinal);
 var activationAttempts = new ConcurrentDictionary<string, (int Count, DateTime WindowStartUtc)>(StringComparer.Ordinal);
+var supportUploadSlots = new SemaphoreSlim(2, 2);
 string adminUser = Environment.GetEnvironmentVariable("ADMIN_USERNAME")?.Trim() ?? "admin";
 string adminPass = Environment.GetEnvironmentVariable("ADMIN_PASSWORD")?.Trim() ?? "change-me";
 string signingKey = Environment.GetEnvironmentVariable("LICENSE_SIGNING_KEY")?.Trim() ?? "change-this-signing-key";
 string recoveryKey = Environment.GetEnvironmentVariable("ADMIN_RECOVERY_KEY")?.Trim() ?? "change-this-recovery-key";
+var supportTrustedProxies = new List<IPNetwork>();
+string? supportProxyNetworks = Environment.GetEnvironmentVariable("SUPPORT_TRUSTED_PROXY_NETWORKS");
+if (!string.IsNullOrWhiteSpace(supportProxyNetworks))
+{
+    foreach (string value in supportProxyNetworks.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+    {
+        if (!IPNetwork.TryParse(value, out IPNetwork network))
+            throw new InvalidOperationException("SUPPORT_TRUSTED_PROXY_NETWORKS noto'g'ri: CIDR formatidan foydalaning.");
+        supportTrustedProxies.Add(network);
+    }
+}
+bool allowSupportHttpLoopback = builder.Environment.IsDevelopment() && !IsProductionLikeEnvironment();
+bool renderFreePublicOnly = SupportTransport.RenderFreePublicOnlyEnabled(
+    Environment.GetEnvironmentVariable("SUPPORT_RENDER_FREE_PUBLIC_ONLY"),
+    Environment.GetEnvironmentVariable("RENDER"),
+    Environment.GetEnvironmentVariable("RENDER_SERVICE_TYPE"),
+    Environment.GetEnvironmentVariable("RENDER_CPU_COUNT"));
+if (string.Equals(Environment.GetEnvironmentVariable("SUPPORT_RENDER_FREE_PUBLIC_ONLY"), "true", StringComparison.OrdinalIgnoreCase) && !renderFreePublicOnly)
+    Console.Error.WriteLine("SUPPORT_RENDER_FREE_PUBLIC_ONLY rad etildi: Render Free web xizmati aniqlanmadi.");
 if (IsProductionLikeEnvironment() &&
     (string.Equals(adminPass, "change-me", StringComparison.Ordinal) ||
      string.Equals(signingKey, "change-this-signing-key", StringComparison.Ordinal) ||
@@ -47,6 +61,13 @@ if (string.IsNullOrWhiteSpace(rawDbConnection))
     throw new InvalidOperationException("DATABASE_URL topilmadi. PostgreSQL ulanish satrini env sifatida kiriting.");
 }
 string dbPath = NormalizePostgresConnectionString(rawDbConnection);
+builder.Services.AddHostedService<SupportCleanupService>(services =>
+    new SupportCleanupService(dbPath, services.GetRequiredService<ILogger<SupportCleanupService>>()));
+var app = builder.Build();
+if (!string.IsNullOrWhiteSpace(port))
+{
+    app.Urls.Add($"http://0.0.0.0:{port}");
+}
 string? appDataDir = Environment.GetEnvironmentVariable("APP_DATA_DIR")?.Trim();
 if (string.IsNullOrWhiteSpace(appDataDir))
 {
@@ -74,6 +95,7 @@ var releaseProxyHttpClient = new HttpClient(new HttpClientHandler
 };
 releaseProxyHttpClient.DefaultRequestHeaders.UserAgent.ParseAdd("Osontrack-LicenseAdminServer/1.0");
 Db.Initialize(dbPath);
+SupportStorage.Initialize(dbPath);
 Db.ConfigureSecrets(signingKey, recoveryKey);
 string sqliteMigrationPath = Environment.GetEnvironmentVariable("SQLITE_MIGRATION_PATH")?.Trim()
     ?? (Directory.Exists("/data") ? Path.Combine("/data", "license_admin.db") : string.Empty);
@@ -87,6 +109,18 @@ Db.EnsureClientDefaults(dbPath, defaultSupportContact, defaultFirstLoginUsername
 
 app.Use(async (context, next) =>
 {
+    if (!context.Request.IsHttps && IsSecureSupportRequest(context, supportTrustedProxies, false))
+        context.Request.Scheme = "https";
+
+    if ((context.Request.Path.StartsWithSegments("/api/client/support") ||
+         context.Request.Path.StartsWithSegments("/admin/support")) &&
+        !IsSecureSupportRequest(context, supportTrustedProxies, allowSupportHttpLoopback))
+    {
+        context.Response.StatusCode = StatusCodes.Status400BadRequest;
+        await context.Response.WriteAsync("Qo'llab-quvvatlash uchun himoyalangan HTTPS ulanishi va ishonchli vositachi sozlanishi kerak.");
+        return;
+    }
+
     if (context.Request.Path.StartsWithSegments("/admin", out var remaining))
     {
         bool isLoginPath = remaining.Equals("/login", StringComparison.OrdinalIgnoreCase);
@@ -416,6 +450,7 @@ app.MapGet("/admin", (HttpContext context) =>
 <div class="quick-actions">
 <a class="nav-link" href="/admin/licenses">Licenselar</a>
 <a class="nav-link" href="/admin/clients">Mijozlar</a>
+<a class="nav-link" href="/admin/support">Qo'llab-quvvatlash</a>
 <a class="nav-link" href="/admin/google-drive">Google Drive backup</a>
 <a class="nav-link" href="/admin/devices">Qurilmalar</a>
 </div>
@@ -458,6 +493,7 @@ app.MapGet("/admin", (HttpContext context) =>
 <a class="nav-link active" href="/admin/licenses">License boshqarish</a>
 <a class="nav-link" href="/admin/devices">Qurilmalar ro'yxati</a>
 <a class="nav-link" href="/admin/clients">Mijozlar</a>
+<a class="nav-link" href="/admin/support">Qo'llab-quvvatlash</a>
 <a class="nav-link" href="/admin/google-drive">Google Drive backup</a>
 <a class="nav-link" href="/admin/settings">Sozlamalar</a>
 <a class="nav-link" href="/admin/audit">Audit Logs</a>
@@ -468,6 +504,150 @@ app.MapGet("/admin", (HttpContext context) =>
 </html>
 """;
     return Results.Content(html, "text/html; charset=utf-8");
+});
+
+app.MapGet("/admin/support", (HttpContext context) =>
+{
+    int page = int.TryParse(context.Request.Query["page"], out int requestedPage)
+        ? Math.Clamp(requestedPage, 1, 20000) : 1;
+    var tickets = SupportStorage.GetAdminTickets(dbPath, (page - 1) * 50);
+    string rows = tickets.Count == 0
+        ? "<tr><td colspan='6'>Murojaatlar topilmadi.</td></tr>"
+        : string.Join("", tickets.Select(t =>
+            $"<tr><td>#{t.Id}</td><td>{HttpUtility.HtmlEncode(t.CustomerName)}</td>" +
+            $"<td><a href='/admin/support/{t.Id}'>{HttpUtility.HtmlEncode(t.Subject)}</a></td>" +
+            $"<td>{HttpUtility.HtmlEncode(t.Category)}</td><td>{HttpUtility.HtmlEncode(t.Priority)}</td>" +
+            $"<td>{(t.ClosedAt.HasValue ? "Yopilgan" : "Ochiq")}</td></tr>"));
+    string previous = page > 1 ? $"<a class='nav-link' href='/admin/support?page={page - 1}'>Oldingi</a>" : "";
+    string next = tickets.Count == 50 && page < 20000
+        ? $"<a class='nav-link' href='/admin/support?page={page + 1}'>Keyingi</a>" : "";
+    string html = $$"""
+<!doctype html><html lang="uz"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Qo'llab-quvvatlash</title>{{SharedCss}}</head>
+<body><div class="wrap"><a class="back-link" href="/admin">Bosh sahifa</a>
+<section class="card"><h3>Qo'llab-quvvatlash murojaatlari</h3>
+<div class="table-wrap"><table><thead><tr><th>Raqam</th><th>Mijoz</th><th>Mavzu</th>
+<th>Tur</th><th>Ustuvorlik</th><th>Holat</th></tr></thead><tbody>{{rows}}</tbody></table></div>
+<div class="actions-nav">{{previous}}{{next}}</div></section></div></body></html>
+""";
+    return Results.Content(html, "text/html; charset=utf-8");
+});
+
+app.MapGet("/admin/support/{id:long}", (HttpContext context, long id) =>
+{
+    if (!TryRequireWebAdmin(context, webSessions, out AdminAuth? auth, out _))
+        return Results.Unauthorized();
+    SupportAdminTicket? ticket = SupportStorage.GetAdminTicket(dbPath, id);
+    if (ticket is null)
+        return Results.NotFound("Murojaat topilmadi.");
+    string csrf = HttpUtility.HtmlEncode(EnsureCsrfToken(context));
+    var attachments = SupportStorage.GetAttachments(dbPath, id, null);
+    string messages = string.Join("", SupportStorage.GetAdminMessages(dbPath, id).Select(m =>
+        $"<div class='card'><strong>{HttpUtility.HtmlEncode(m.AuthorName)}</strong> " +
+        $"<span class='muted'>{(m.AuthorKind == "admin" ? "Qo'llab-quvvatlash" : "Mijoz")} · " +
+        $"{m.CreatedAt.ToUniversalTime():yyyy-MM-dd HH:mm} UTC</span>" +
+        $"<p style='white-space:pre-wrap;overflow-wrap:anywhere'>{HttpUtility.HtmlEncode(m.Body)}</p>" +
+        string.Join("", attachments.Where(a => a.MessageId == m.Id).Select(a =>
+            $"<p><a href='/admin/support/attachment/{a.Id}'>{HttpUtility.HtmlEncode(a.FileName)}</a></p>")) +
+        "</div>"));
+    string stateAction = ticket.ClosedAt.HasValue ? "reopen" : "close";
+    string stateText = ticket.ClosedAt.HasValue ? "Qayta ochish" : "Murojaatni yopish";
+    string passwordForm = string.Equals(auth!.Role, "SuperAdmin", StringComparison.OrdinalIgnoreCase) &&
+        IsSecureSupportRequest(context, supportTrustedProxies, allowSupportHttpLoopback) ? $$"""
+<section class="card"><h3>Mijoz administratori uchun tasdiqlash paroli</h3>
+<p>Bu parol shu litsenziyadagi barcha murojaatlarni yopish va qayta ochish uchun ishlatiladi.
+Parolni mijoz administratoriga xavfsiz yo'l bilan yetkazing.</p>
+<form method="post" action="/admin/support/{{id}}/password">
+<input type="hidden" name="csrf" value="{{csrf}}"/>
+<input name="password" type="password" minlength="12" maxlength="200" required autocomplete="new-password" placeholder="Kamida 12 belgili yangi parol"/>
+<input name="confirmation" type="password" minlength="12" maxlength="200" required autocomplete="new-password" placeholder="Parolni takrorlang"/>
+<button type="submit" class="btn">Parolni o'rnatish</button></form></section>
+""" : string.Equals(auth.Role, "SuperAdmin", StringComparison.OrdinalIgnoreCase)
+        ? "<section class='card'>Tasdiqlash parolini o'rnatish uchun himoyalangan HTTPS ulanishi va ishonchli vositachi sozlanishi kerak.</section>"
+        : "";
+    string replyForm = ticket.ClosedAt.HasValue ? "<p>Murojaat yopilgan. Javob yozish uchun uni qayta oching.</p>" : $$"""
+<form method="post" action="/admin/support/{{id}}/reply">
+<input type="hidden" name="csrf" value="{{csrf}}"/>
+<textarea name="body" required maxlength="10000" rows="5" style="width:100%" placeholder="Javobingizni yozing"></textarea>
+<button type="submit" class="btn btn-success">Javob yuborish</button></form>
+""";
+    string html = $$"""
+<!doctype html><html lang="uz"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Murojaat #{{id}}</title>{{SharedCss}}</head><body><div class="wrap">
+<a class="back-link" href="/admin/support">Murojaatlarga qaytish</a>
+<section class="card"><h3>#{{id}} · {{HttpUtility.HtmlEncode(ticket.Subject)}}</h3>
+<p>Mijoz: {{HttpUtility.HtmlEncode(ticket.CustomerName)}} ·
+Tur: {{HttpUtility.HtmlEncode(ticket.Category)}} ·
+Ustuvorlik: {{HttpUtility.HtmlEncode(ticket.Priority)}}</p>
+<p>Holat: {{(ticket.ClosedAt.HasValue ? "Yopilgan" : "Ochiq")}}</p>
+<form method="post" action="/admin/support/{{id}}/{{stateAction}}">
+<input type="hidden" name="csrf" value="{{csrf}}"/>
+<button type="submit" class="btn">{{stateText}}</button></form></section>
+{{messages}}<section class="card">{{replyForm}}</section>{{passwordForm}}</div></body></html>
+""";
+    context.Response.Headers.CacheControl = "no-store";
+    return Results.Content(html, "text/html; charset=utf-8");
+});
+
+app.MapPost("/admin/support/{id:long}/password", async (HttpContext context, long id) =>
+{
+    if (!IsSecureSupportRequest(context, supportTrustedProxies, allowSupportHttpLoopback))
+        return Results.BadRequest("Tasdiqlash parolini yuborish uchun HTTPS kerak.");
+    if (!TryRequireWebAdmin(context, webSessions, out AdminAuth? auth, out _) ||
+        !string.Equals(auth!.Role, "SuperAdmin", StringComparison.OrdinalIgnoreCase))
+        return Results.StatusCode(StatusCodes.Status403Forbidden);
+    var form = await context.Request.ReadFormAsync();
+    if (!ValidateCsrf(context, form))
+        return Results.StatusCode(StatusCodes.Status403Forbidden);
+    string password = form["password"].ToString();
+    string confirmation = form["confirmation"].ToString();
+    if (string.IsNullOrWhiteSpace(password) || password.Length is < 12 or > 200 ||
+        !string.Equals(password, confirmation, StringComparison.Ordinal))
+        return Results.BadRequest("Parollar mos bo'lishi va kamida 12 belgidan iborat bo'lishi kerak.");
+    if (!SupportStorage.SetClientAdminPassword(dbPath, id, password))
+        return Results.NotFound("Murojaat topilmadi.");
+    Db.AddAuditLog(dbPath, "SUPPORT_ADMIN_PASSWORD_CHANGED", $"Murojaat #{id} litsenziyasi uchun tasdiqlash paroli yangilandi.");
+    return Results.Redirect($"/admin/support/{id}");
+});
+
+app.MapGet("/admin/support/attachment/{id:long}", (HttpContext context, long id) =>
+{
+    SupportAttachmentData? attachment = SupportStorage.GetAttachment(dbPath, id, null);
+    if (attachment is null)
+        return Results.NotFound();
+    context.Response.Headers.XContentTypeOptions = "nosniff";
+    return Results.File(attachment.Data, attachment.ContentType, fileDownloadName: attachment.FileName);
+});
+
+app.MapPost("/admin/support/{id:long}/reply", async (HttpContext context, long id) =>
+{
+    if (!TryRequireWebAdmin(context, webSessions, out AdminAuth? auth, out _))
+        return Results.Unauthorized();
+    var form = await context.Request.ReadFormAsync();
+    if (!ValidateCsrf(context, form))
+        return Results.StatusCode(StatusCodes.Status403Forbidden);
+    string body = form["body"].ToString().Trim();
+    if (!ValidSupportText(body, 10000))
+        return Results.BadRequest("Javob bo'sh yoki juda uzun.");
+    if (!SupportStorage.AddAdminMessage(dbPath, id, auth!.Username, body))
+        return Results.NotFound("Murojaat topilmadi yoki yopilgan.");
+    return Results.Redirect($"/admin/support/{id}");
+});
+
+app.MapPost("/admin/support/{id:long}/{action}", async (HttpContext context, long id, string action) =>
+{
+    if (!TryRequireWebAdmin(context, webSessions, out _, out _))
+        return Results.Unauthorized();
+    var form = await context.Request.ReadFormAsync();
+    if (!ValidateCsrf(context, form))
+        return Results.StatusCode(StatusCodes.Status403Forbidden);
+    if (action is not ("close" or "reopen"))
+        return Results.NotFound();
+    if (!SupportStorage.SetClosed(dbPath, id, action == "close"))
+        return Results.Conflict("Murojaat topilmadi yoki uning holati o'zgargan.");
+    return Results.Redirect($"/admin/support/{id}");
 });
 
 app.MapGet("/admin/licenses", (HttpContext context) =>
@@ -1977,6 +2157,132 @@ app.MapPost("/api/client/first-login/{id:int}/ack", (HttpContext context, int id
     return Results.Json(new { ok = true });
 });
 
+app.MapPost("/api/client/support/list", (HttpContext context, SupportAccessRequest req) =>
+{
+    if (!TryRequireSupportClient(context, req.LicenseKey, req.DeviceId, signingKey, dbPath))
+        return Results.Unauthorized();
+    return Results.Json(new { ok = true, items = SupportStorage.GetTickets(dbPath, req.LicenseKey.Trim()) });
+});
+
+app.MapPost("/api/client/support/{id:long}/messages", (HttpContext context, long id, SupportAccessRequest req) =>
+{
+    if (!TryRequireSupportClient(context, req.LicenseKey, req.DeviceId, signingKey, dbPath))
+        return Results.Unauthorized();
+    var messages = SupportStorage.GetMessages(dbPath, req.LicenseKey.Trim(), id);
+    return messages is null ? Results.NotFound() : Results.Json(new
+    {
+        ok = true,
+        items = messages,
+        attachments = SupportStorage.GetAttachments(dbPath, id, req.LicenseKey.Trim())
+    });
+});
+
+app.MapPost("/api/client/support/{ticketId:long}/messages/{messageId:long}/attachment", async (
+    HttpContext context, long ticketId, long messageId) =>
+{
+    string license = context.Request.Headers["X-Support-License"].ToString();
+    string device = context.Request.Headers["X-Support-Device"].ToString();
+    if (!TryRequireSupportClient(context, license, device, signingKey, dbPath))
+        return Results.Unauthorized();
+    if (context.Request.ContentLength is > SupportImages.MaxBytes or 0)
+        return Results.BadRequest(new { ok = false, error = "Rasm hajmi 15 MiB dan oshmasligi kerak." });
+    string encodedName = context.Request.Headers["X-Support-File-Name"].ToString();
+    if (string.IsNullOrWhiteSpace(encodedName) || encodedName.Length > 600)
+        return Results.BadRequest(new { ok = false, error = "Fayl nomi noto'g'ri." });
+    string fileName;
+    try
+    {
+        fileName = Uri.UnescapeDataString(encodedName).Replace('\\', '/').Split('/').Last().Trim();
+    }
+    catch (UriFormatException)
+    {
+        return Results.BadRequest(new { ok = false, error = "Fayl nomi noto'g'ri." });
+    }
+    if (fileName.Length is 0 or > 200 || fileName.Any(char.IsControl))
+        return Results.BadRequest(new { ok = false, error = "Fayl nomi noto'g'ri." });
+    if (!await supportUploadSlots.WaitAsync(TimeSpan.FromSeconds(5), context.RequestAborted))
+        return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+    try
+    {
+        using var buffer = new MemoryStream();
+        byte[] chunk = new byte[81920];
+        int read;
+        while ((read = await context.Request.Body.ReadAsync(chunk, context.RequestAborted)) > 0)
+        {
+            if (buffer.Length + read > SupportImages.MaxBytes)
+                return Results.BadRequest(new { ok = false, error = "Rasm hajmi 15 MiB dan oshmasligi kerak." });
+            await buffer.WriteAsync(chunk.AsMemory(0, read), context.RequestAborted);
+        }
+        byte[] data = buffer.ToArray();
+        string? contentType = await SupportImages.ValidateAsync(data, context.RequestAborted);
+        if (contentType is null)
+            return Results.BadRequest(new { ok = false, error = "Faqat haqiqiy PNG, JPEG yoki WebP rasmlari qabul qilinadi; rasm 40 million pikseldan oshmasligi kerak." });
+        if (!SupportStorage.AddClientAttachment(dbPath, license.Trim(), ticketId, messageId, fileName, contentType, data))
+            return Results.NotFound(new { ok = false, error = "Murojaat yoki xabar topilmadi yoki murojaat yopilgan." });
+        return Results.Json(new { ok = true });
+    }
+    finally
+    {
+        supportUploadSlots.Release();
+    }
+});
+
+app.MapPost("/api/client/support/attachment/{id:long}", (HttpContext context, long id, SupportAccessRequest req) =>
+{
+    if (!TryRequireSupportClient(context, req.LicenseKey, req.DeviceId, signingKey, dbPath))
+        return Results.Unauthorized();
+    SupportAttachmentData? attachment = SupportStorage.GetAttachment(dbPath, id, req.LicenseKey.Trim());
+    if (attachment is null)
+        return Results.NotFound();
+    context.Response.Headers.XContentTypeOptions = "nosniff";
+    return Results.File(attachment.Data, attachment.ContentType, fileDownloadName: attachment.FileName);
+});
+
+app.MapPost("/api/client/support/create", (HttpContext context, SupportCreateRequest req) =>
+{
+    if (!TryRequireSupportClient(context, req.LicenseKey, req.DeviceId, signingKey, dbPath))
+        return Results.Unauthorized();
+    if (!ValidSupportText(req.Category, 80) || !ValidSupportText(req.Priority, 40) ||
+        !ValidSupportText(req.Subject, 200) || !ValidSupportText(req.AuthorName, 100) ||
+        !ValidSupportText(req.Body, 10000))
+        return Results.BadRequest(new { ok = false, error = "Murojaat maydonlarini to'g'ri to'ldiring." });
+    var created = SupportStorage.CreateTicket(dbPath, req.LicenseKey.Trim(), req.Category!.Trim(),
+        req.Priority!.Trim(), req.Subject!.Trim(), req.AuthorName!.Trim(), req.Body!.Trim());
+    return Results.Json(new { ok = true, id = created.TicketId, messageId = created.MessageId });
+});
+
+app.MapPost("/api/client/support/{id:long}/reply", (HttpContext context, long id, SupportReplyRequest req) =>
+{
+    if (!TryRequireSupportClient(context, req.LicenseKey, req.DeviceId, signingKey, dbPath))
+        return Results.Unauthorized();
+    if (!ValidSupportText(req.AuthorName, 100) || !ValidSupportText(req.Body, 10000))
+        return Results.BadRequest(new { ok = false, error = "Javob maydonlarini to'g'ri to'ldiring." });
+    bool added = SupportStorage.AddClientMessage(dbPath, req.LicenseKey.Trim(), id, req.AuthorName!.Trim(), req.Body!.Trim());
+    return added
+        ? Results.Json(new { ok = true })
+        : Results.NotFound(new { ok = false, error = "Murojaat topilmadi yoki yopilgan." });
+});
+
+app.MapPost("/api/client/support/{id:long}/state", (HttpContext context, long id, SupportStateRequest req) =>
+{
+    if (!IsSecureSupportRequest(context, supportTrustedProxies, allowSupportHttpLoopback))
+        return Results.BadRequest(new { ok = false, error = "Tasdiqlash parolini yuborish uchun HTTPS kerak." });
+    if (!TryRequireSupportClient(context, req.LicenseKey, req.DeviceId, signingKey, dbPath))
+        return Results.Unauthorized();
+    if (req.Action is not ("close" or "reopen") || string.IsNullOrEmpty(req.Password) || req.Password.Length > 200)
+        return Results.BadRequest(new { ok = false, error = "Holat yoki parol noto'g'ri." });
+    SupportPasswordResult result = SupportStorage.SetClosedWithPassword(
+        dbPath, req.LicenseKey.Trim(), id, req.Password, req.Action == "close");
+    return result switch
+    {
+        SupportPasswordResult.Success => Results.Json(new { ok = true }),
+        SupportPasswordResult.NotConfigured => Results.Conflict(new { ok = false, error = "Tasdiqlash paroli o'rnatilmagan. Qo'llab-quvvatlashga murojaat qiling." }),
+        SupportPasswordResult.Incorrect => Results.Json(new { ok = false, error = "Tasdiqlash paroli noto'g'ri." }, statusCode: StatusCodes.Status403Forbidden),
+        SupportPasswordResult.Locked => Results.Json(new { ok = false, error = "Urinishlar chegaralandi. 15 daqiqadan keyin qayta urinib ko'ring." }, statusCode: StatusCodes.Status429TooManyRequests),
+        _ => Results.NotFound(new { ok = false, error = "Murojaat topilmadi yoki holati o'zgargan." })
+    };
+});
+
 app.MapPost("/api/heartbeat", (HttpContext context, HeartbeatRequest req) =>
 {
     if (string.IsNullOrWhiteSpace(req.LicenseKey) || string.IsNullOrWhiteSpace(req.DeviceId))
@@ -2006,6 +2312,25 @@ app.MapGet("/releases/{**assetPath}", async (HttpContext context, string? assetP
 });
 
 app.Run();
+
+static bool TryRequireSupportClient(HttpContext context, string? licenseKey, string? deviceId,
+    string signingKey, string dbPath)
+{
+    if (string.IsNullOrWhiteSpace(licenseKey) || string.IsNullOrWhiteSpace(deviceId))
+        return false;
+    string license = licenseKey.Trim();
+    string device = deviceId.Trim();
+    return TryRequireClientToken(context, license, device, signingKey, out _) &&
+        SupportStorage.IsClientAllowed(dbPath, license, device);
+}
+
+bool IsSecureSupportRequest(HttpContext context, IReadOnlyList<IPNetwork> trustedProxies, bool allowLoopback)
+{
+    return SupportTransport.IsSecure(context, trustedProxies, allowLoopback, renderFreePublicOnly);
+}
+
+static bool ValidSupportText(string? value, int maxLength) =>
+    !string.IsNullOrWhiteSpace(value) && value.Trim().Length <= maxLength;
 
 static bool TryParseDashboardDate(string? value, out DateTime parsed)
 {
@@ -4312,6 +4637,11 @@ record ClientUserTelemetryRequest(string LicenseKey, string DeviceId, string? Ap
 record CreateClientPasswordResetRequest(string LicenseKey, string? DeviceId, string Username, string TempPassword);
 record ClientPasswordResetAckRequest(string LicenseKey, string DeviceId, bool Applied, string? Note);
 record ClientFirstLoginAckRequest(string LicenseKey, string DeviceId, bool Applied, string? Note);
+record SupportAccessRequest(string LicenseKey, string DeviceId);
+record SupportCreateRequest(string LicenseKey, string DeviceId, string? Category, string? Priority,
+    string? Subject, string? AuthorName, string? Body);
+record SupportReplyRequest(string LicenseKey, string DeviceId, string? AuthorName, string? Body);
+record SupportStateRequest(string LicenseKey, string DeviceId, string? Action, string? Password);
 record DashboardStats
 {
     public int TotalLicenses { get; init; }
